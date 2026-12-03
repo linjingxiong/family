@@ -1,0 +1,19 @@
+[Unit]
+Description=Jiayouyu shared ledger
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=jiayouyu-shared
+WorkingDirectory=/srv/jiayouyu/shared
+ExecStart=/usr/bin/python3 -B /srv/jiayouyu/shared/shared_server.py --port 4185 --db /var/lib/jiayouyu-shared/family.sqlite3 --public-origin https://106.54.29.192 --public-path /jiayouyu/
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

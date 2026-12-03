@@ -1,0 +1,9 @@
+{
+  "name": "jiayouyu",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {"dev":"vite --host 127.0.0.1","build":"tsc --noEmit && vite build","build:server":"tsc --noEmit && vite build --base /jiayouyu/ --outDir artifacts/server-dist","start":"vite preview --host 127.0.0.1 --port 4180 --strictPort","start:shared":"python -X utf8 shared_server.py","typecheck":"tsc --noEmit","test":"tsx --test tests/domain.test.ts"},
+  "dependencies": {"lucide-react":"0.468.0","react":"18.3.1","react-dom":"18.3.1"},
+  "devDependencies": {"@types/node":"22.10.2","@types/react":"18.3.18","@types/react-dom":"18.3.5","tsx":"4.19.2","typescript":"5.7.2","vite":"6.0.11"}
+}
