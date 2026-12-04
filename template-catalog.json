@@ -54,6 +54,10 @@
     }
   },
   "types": {
+    "badge": ["标签", "内容展示", "tag"],
+    "chart": ["图表", "业务组件", "chart"],
+    "progress": ["进度条", "业务组件", "progress"],
+    "statistic": ["统计数据", "业务组件", "statistic"],
     "hero-cover": [
       "主题封面",
       "内容展示",
@@ -100,7 +104,7 @@
       "calendar"
     ],
     "date-range": [
-      "日期范围",
+      "日期",
       "计划信息",
       "calendar"
     ],

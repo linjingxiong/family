@@ -374,7 +374,7 @@ def read_trip_fields(trip):
     return {**result, "cover": photo}
 
 
-def write_plan(db, family, actor, data, *, allow_template_edit=False):
+def write_plan(db, family, actor, data, *, allow_template_edit=False, allow_zero_budget=False):
     key = checked(data, "id", 32)
     if not re.fullmatch(r"[a-f0-9]{32}", key):
         raise RequestError(400, "计划编号无效。")
@@ -391,7 +391,7 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
         category, amount, target = checked(data, "category", 32), data.get("amount"), checked(data, "date", 10)
         submit = data.get("submit")
         if (category not in {item["id"] for item in family_categories(db, family)}
-                or type(amount) is not int or not 0 < amount <= BUDGET_CAP
+                or type(amount) is not int or not (0 if allow_zero_budget else 1) <= amount <= BUDGET_CAP
                 or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", target)
                 or type(submit) is not bool):
             raise RequestError(400, "请检查计划分类、金额和日期。")
@@ -402,7 +402,7 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
             end_date = checked(data, "endDate", 10)
             if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", end_date) or date.fromisoformat(end_date) < departure:
                 raise RequestError(400, "返回日期须在出发日期当天或之后。")
-            if not isinstance(costs, list) or not costs:
+            if not isinstance(costs, list) or not costs and not allow_zero_budget:
                 raise RequestError(400, "请填写至少一项费用明细。")
             normalized = []
             for row in costs:
@@ -504,12 +504,14 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
         proposal=plan.get("templateProposal")
         if not proposal or plan["status"] not in ("voting","approved"):
             raise RequestError(409,"这项提案当前无法选择候选。")
-        key, index=data.get("component"),data.get("index")
-        poll=next((item for item in templates.nodes(proposal["snapshot"]["components"]) if item["id"]==key and item["type"]=="poll"),None)
-        options=proposal["values"].get(poll["config"].get("optionsRef"),[]) if poll else []
+        component, index=data.get("component"),data.get("index")
+        poll=next((item for item in templates.nodes(proposal["snapshot"]["components"]) if item["id"]==component and item["type"]=="poll"),None)
+        config=poll["config"] if poll else {}
+        source=config.get("optionsRef")
+        options=proposal["values"].get(source,[]) if source else config.get("options",[])
         if type(index) is not int or not 0<=index<len(options):
             raise RequestError(400,"候选项无效。")
-        plan.setdefault("templatePolls",{}).setdefault(key,{})[actor]=index
+        plan.setdefault("templatePolls",{}).setdefault(component,{})[actor]=index
     elif operation == "trip-cover":
         if actor != plan["author"] or not plan.get("trip") or plan["status"] not in ("voting", "approved"):
             raise RequestError(403, "当前无法更换这项计划的封面。")
@@ -541,7 +543,9 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
         opposed = len(ballot["votes"])-approved
         if approved >= needed:
             total, locked = pool_amounts(db, family)
-            if total-locked < plan["amount"]:
+            if plan["amount"]==0 and (plan.get("templateProposal") or {}).get("snapshot",{}).get("budgetMode")=="none":
+                plan["status"]="approved"
+            elif total-locked < plan["amount"]:
                 plan["status"] = "insufficient"
             else:
                 add_plan_entry(db, family, key, actor, "APPLICATION_LOCK", plan["amount"], total, locked,
@@ -552,6 +556,8 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
         elif len(ballot["votes"]) == len(ballot["members"]):
             plan["status"] = "noConsensus"
     elif operation == "template-payment":
+        if plan["amount"]==0:
+            raise RequestError(409,"无需预算的提案不能关联计划款项。")
         write_template_payment(db,family,actor,plan,data.get("bill"))
     elif operation in ("template-start","template-complete"):
         if not plan.get("templateProposal") or plan["author"]!=actor:
@@ -573,6 +579,8 @@ def write_plan(db, family, actor, data, *, allow_template_edit=False):
                 add_plan_entry(db,family,key,actor,"APPLICATION_RELEASE",-held,total,locked,"计划结算 · "+plan["name"])
             plan["status"]="completed"
     elif operation in ("template-supplement","template-supplement-vote","template-supplement-withdraw"):
+        if plan["amount"]==0:
+            raise RequestError(409,"无需预算的提案不能追加额度。")
         if not plan.get("templateProposal") or plan["status"] not in ("approved","executing"):
             raise RequestError(409,"该计划当前不能处理追加审批。")
         sid=checked(data,"supplement",32)
@@ -762,7 +770,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://upload.wikimedia.org https://thumb.wikimedia.org; "
-                         "connect-src 'self' https://commons.wikimedia.org; frame-src https://www.amap.com; "
+                         "connect-src 'self' https://commons.wikimedia.org https://nominatim.openstreetmap.org; frame-src https://www.amap.com https://www.openstreetmap.org; "
                          "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         if cookie is not None:
             age = WEEK if cookie else 0

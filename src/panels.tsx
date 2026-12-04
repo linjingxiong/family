@@ -324,12 +324,12 @@ export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,ret
     footer={footer} save={save} execution={!confirmCancel&&<div className="tpl-execution">
       {author&&plan.status==='insufficient'&&retryProposal&&<button className="button primary" onClick={()=>setRevising(true)}>调整后重新申请</button>}
       {author&&approved&&<button className="button primary" disabled={busy} onClick={()=>void act({operation:'template-start',id:plan.id})}>开始执行</button>}
-      {plan.status==='executing'&&<button className="button outline" disabled={busy} onClick={()=>setPayment('expense')}>记录计划消费</button>}
+      {plan.amount>0&&plan.status==='executing'&&<button className="button outline" disabled={busy} onClick={()=>setPayment('expense')}>记录计划消费</button>}
       {['executing','completed','cancelled'].includes(plan.status)&&planBills(f,plan.id).some(item=>item.type==='expense')&&
         <button className="button outline" disabled={busy} onClick={()=>setPayment('refund')}>记录计划退款</button>}
       {author&&plan.status==='executing'&&<button className="button primary" disabled={busy} onClick={()=>void act({operation:'template-complete',id:plan.id})}>完成结算</button>}
     </div>} notice={<>
-      {approved&&<div className="travel-live-status" role="status">家庭计划已通过 · 已锁定 <Amount n={planHeld(f,plan.id)}/></div>}
+      {approved&&<div className="travel-live-status" role="status">家庭计划已通过{plan.amount>0&&<> · 已锁定 <Amount n={planHeld(f,plan.id)}/></>}</div>}
       {receipt&&!approved&&<p role="status">{receipt.choice?'你的同意已记录':'你的反对已记录'}</p>}
       {plan.status==='insufficient'&&<Note>预备池可用额度不足。</Note>}
       {author&&plan.status==='voting'&&<small className="travel-live-status">申请人不可为自己的计划投票。</small>}

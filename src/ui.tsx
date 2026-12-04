@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useId,useLayoutEffect,useRef,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useId,useLayoutEffect,useRef,type CSSProperties,type ReactNode} from 'react';
 import {Activity,ArrowDownLeft,ArrowLeftRight,ArrowUpRight,Bell,CalendarDays,Car,ChartColumn,ChartPie,Check,ChevronRight,ClipboardCheck,Coffee,Gamepad2,House,Layers3,LockKeyhole,Plane,Plus,ReceiptText,Settings,ShoppingBag,Utensils,Wallet,X} from 'lucide-react';
 import {categoryName,memberName,money,statusLabels,totals,type Family,type Member,type Bill,type Plan,type BudgetRow,type PlanStatus} from './domain';
 
@@ -60,7 +60,7 @@ export function BarGraph({data,solo=false}:{data:{label:string;income:number;exp
 export function Legend(){return <div className="legend"><span><i/>收入</span><span><i/>支出</span></div>;}
 export type DialogPresentation = 'approval' | 'trip-approval' | 'plan-form' | 'onboarding' | 'quick-bill' | 'budget-editor' | 'theme-review' | 'theme-travel';
 export const TourDialog = createContext<{kicker:string;detail:string;footer:ReactNode;exit:()=>void;intro?:boolean}|null>(null);
-export function Drawer({title,titleIcon,kicker,children,onClose,footer,presentation,detail,onCloseDetail}:{title:string;titleIcon?:ReactNode;kicker?:string;children:ReactNode;onClose:()=>void;footer?:ReactNode;presentation?:DialogPresentation;detail?:ReactNode;onCloseDetail?:()=>void}){
+export function Drawer({title,titleIcon,kicker,children,onClose,footer,presentation,detail,onCloseDetail,contentWidth}:{title:string;titleIcon?:ReactNode;kicker?:string;children:ReactNode;onClose:()=>void;footer?:ReactNode;presentation?:DialogPresentation;detail?:ReactNode;onCloseDetail?:()=>void;contentWidth?:number}){
   const tour=useContext(TourDialog);
   const ref=useRef<HTMLDialogElement>(null);
   const titleId=useId();
@@ -72,7 +72,8 @@ export function Drawer({title,titleIcon,kicker,children,onClose,footer,presentat
   },[tourStep,tourIntro]);
   const close=tour?.exit??onClose;
   const label=tour?.kicker??kicker;
-  return <dialog ref={ref} className={'drawer centered-modal'+(presentation?' '+presentation+'-modal':'')+(tour?' tour-modal':'')+(tourIntro?' tour-intro-modal':'')+(detail?' with-detail':'')} aria-labelledby={titleId}
+  return <dialog ref={ref} className={'drawer centered-modal'+(presentation?' '+presentation+'-modal':'')+(tour?' tour-modal':'')+(tourIntro?' tour-intro-modal':'')+(detail?' with-detail':'')+(contentWidth?' tpl-sized-dialog':'')+(contentWidth&&contentWidth>726?' tpl-wide-dialog':'')} aria-labelledby={titleId}
+    style={contentWidth?{'--tpl-dialog-width':contentWidth+34+'px'} as CSSProperties:undefined}
     onKeyDown={e=>{if(e.key==='Escape'&&detail&&onCloseDetail){e.preventDefault();onCloseDetail();}}}
     onCancel={e=>{e.preventDefault();(detail&&onCloseDetail?onCloseDetail:close)();}}
     onClick={e=>{if(!tour&&e.target===e.currentTarget)(detail&&onCloseDetail?onCloseDetail:close)();}}>

@@ -66,9 +66,13 @@ function AccountSwitcher({session,close,activate}:{session:Session;close:()=>voi
     </div>
   </Drawer>;
 }
+const sharedRoutes:readonly Route[]=['home','book','settings','budget','pool','plans','approval','analysis','calendar','templates','template-admin'];
+function isSharedRoute(page:string):page is Route {
+  return sharedRoutes.some(route=>route===page);
+}
 function sharedRoute(): Route {
   const page=location.hash.slice(1);
-  return page==='book'||page==='settings'||page==='budget'||page==='pool'||page==='plans'||page==='approval'||page==='analysis'||page==='calendar'||page==='templates'||page==='template-admin'?page:'home';
+  return isSharedRoute(page)?page:'home';
 }
 function savedDeferral(key:string){
   try{return localStorage.getItem(key)==='1';}catch{return false;}
@@ -213,7 +217,7 @@ export function SharedApp() {
   }
   function choose(next:string){serial.current++;selection.current=next;setId(next);setFamily(null);setMonth('');setCode('');setModal(undefined);setBudgetPanel(undefined);setPlanPanel(undefined);setGuide(undefined);setError('');setInfo('');setHighlightBill(undefined);}
   function go(page:Route){
-    if(!['home','book','settings','budget','pool','plans','approval','analysis','calendar'].includes(page))return;
+    if(!isSharedRoute(page))return;
     setRoute(page);setMenu(false);setModal(undefined);setBudgetPanel(undefined);setPlanPanel(undefined);
     if(location.hash!=='#'+page){history.pushState(null,'','#'+page);window.scrollTo(0,0);}
   }

@@ -1,4 +1,6 @@
 """Template versions, releases and proposal values for the shared ledger."""
+import base64
+import binascii
 import json
 import re
 import secrets
@@ -63,6 +65,41 @@ def nodes(items):
         yield item
         yield from nodes(item.get("children", []))
 
+def validate_layout(raw):
+    require(isinstance(raw,dict),"布局属性无效。")
+    result={}
+    for key,options in {
+        "direction":("column","row","grid","collapse"),
+        "widthMode":("fixed","fill","hug","ratio"),
+        "heightMode":("fixed","fill","hug","ratio"),
+        "alignItems":("start","center","end","stretch"),
+        "justifyItems":("start","center","end","between"),
+    }.items():
+        if key in raw:
+            require(raw[key] in options,"布局模式无效。")
+            result[key]=raw[key]
+    for key,minimum,maximum in (
+        ("width",24,1600),("height",24,1600),("minWidth",0,1600),("maxWidth",24,1600),
+        ("minHeight",0,1600),("maxHeight",24,1600),("gap",0,96),("columns",1,6),("weight",1,100),
+        ("aspectWidth",1,100),("aspectHeight",1,100),("paddingTop",0,96),("paddingRight",0,96),
+        ("paddingBottom",0,96),("paddingLeft",0,96),
+        ("cornerRadius",0,48),("cornerTopLeft",0,48),("cornerTopRight",0,48),
+        ("cornerBottomRight",0,48),("cornerBottomLeft",0,48),("borderWidth",0,12),
+        ("backgroundOpacity",0,100),("shadowX",-40,40),("shadowY",-40,40),("shadowBlur",0,80),("shadowSpread",-20,30),
+    ):
+        if key in raw:
+            require(type(raw[key]) is int and minimum<=raw[key]<=maximum,"布局数值超出范围。")
+            result[key]=raw[key]
+    for key in ("stack","shadow"):
+        if key in raw:
+            require(type(raw[key]) is bool,"布局开关设置无效。")
+            result[key]=raw[key]
+    for key in ("backgroundColor","borderColor","shadowColor"):
+        if key in raw:
+            require(isinstance(raw[key],str) and re.fullmatch(r"#[0-9a-fA-F]{6}",raw[key]),"颜色设置无效。")
+            result[key]=raw[key]
+    return result
+
 def validate_template(raw):
     require(isinstance(raw, dict), "模板结构无效。")
     name = string(raw.get("name"), 60, 1)
@@ -82,10 +119,12 @@ def validate_template(raw):
             config = item.get("config")
             require(isinstance(config, dict), "模块属性无效。")
             clean = {}
-            for field, limit in {"label":80,"title":100,"subtitle":180,"tag":40,"text":1000,"placeholder":120}.items():
+            if "layout" in config:
+                clean["layout"]=validate_layout(config["layout"])
+            for field, limit in {"label":80,"title":100,"subtitle":180,"tag":40,"text":1000,"placeholder":120,"mapAddress":100}.items():
                 if field in config:
                     clean[field] = string(config[field], limit)
-            for field in ("required","expandable","allowTitleEdit","allowImageUpload","showDescription"):
+            for field in ("required","expandable","allowTitleEdit","allowImageUpload","showDescription","inputOnly","locked"):
                 if field in config:
                     require(type(config[field]) is bool, "开关配置无效。")
                     clean[field] = config[field]
@@ -98,7 +137,15 @@ def validate_template(raw):
                 if field in config:
                     require(config[field] in values, "显示样式无效。")
                     clean[field] = config[field]
-            for field in ("dateRef","locationRef","originRef","destinationRef","optionsRef","metaDate","metaPlace","metaMembers"):
+            if "metric" in config:
+                value=config["metric"]
+                require(type(value) in (float,int) and 0<=value<=1000000,"组件数值无效。")
+                clean["metric"]=value
+            if "series" in config:
+                value=config["series"]
+                require(isinstance(value,list) and len(value)<=20 and all(type(entry) in (float,int) and 0<=entry<=1000000 for entry in value),"图表数据无效。")
+                clean["series"]=value
+            for field in ("dateRef","locationRef","originRef","destinationRef","optionsRef","metaDate","metaPlace","metaMembers","metricRef"):
                 if config.get(field):
                     value = config[field]
                     require(isinstance(value,str) and KEY.fullmatch(value), "引用编号无效。")
@@ -128,14 +175,54 @@ def validate_template(raw):
     for item in found.values():
         for field, allowed in {"dateRef":dates,"metaDate":dates,"locationRef":("location-picker",),"metaPlace":("location-picker",),
                                "originRef":("location-picker",),"destinationRef":("location-picker",),"optionsRef":("image-content-list",),
-                               "metaMembers":("member-picker",)}.items():
+                               "metaMembers":("member-picker",),"metricRef":("amount",)}.items():
             reference = item["config"].get(field)
             if reference:
                 require(found.get(reference,{}).get("type") in allowed, "数据绑定引用了无效模块。")
     sources = raw.get("amountSources")
     require(isinstance(sources,list) and all(isinstance(k,str) and found.get(k,{}).get("type") in MONEY_TYPES for k in sources)
             and len(set(sources))==len(sources), "请检查申请金额来源。")
-    return dict(name=name,description=description,category=category,themeId=theme,components=components,amountSources=sources)
+    budget_mode=raw.get("budgetMode","funded")
+    require(budget_mode in ("funded","none"),"请选择有效的预算方式。")
+    result=dict(name=name,description=description,category=category,themeId=theme,components=components,amountSources=sources)
+    if budget_mode=="none":
+        result["budgetMode"]="none"
+    if "canvasWidth" in raw:
+        width=raw["canvasWidth"]
+        require(type(width) is int and 360<=width<=1000,"画布宽度须在 360 至 1000 像素之间。")
+        result["canvasWidth"]=width
+    if "rootLayout" in raw:
+        result["rootLayout"]=validate_layout(raw["rootLayout"])
+    if "background" in raw:
+        background=raw["background"]
+        require(isinstance(background,dict),"模板背景无效。")
+        clean={}
+        if "assetId" in background:
+            asset=background["assetId"]
+            require(isinstance(asset,str) and asset in CATALOG["assets"],"背景素材不存在。")
+            clean["assetId"]=asset
+        if "photo" in background:
+            photo=background["photo"]
+            prefix="data:image/jpeg;base64,"
+            require(isinstance(photo,str) and len(photo)<=100_000 and photo.startswith(prefix),"模板背景图片无效。")
+            try:
+                data=base64.b64decode(photo[len(prefix):],validate=True)
+            except binascii.Error:
+                data=b""
+            require(data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"),"模板背景图片无效。")
+            clean["photo"]=photo
+        require(not ("photo" in clean and "assetId" in clean),"请选择一种背景图片来源。")
+        if "fit" in background:
+            require(background["fit"] in ("cover","contain","custom"),"模板背景大小无效。")
+            clean["fit"]=background["fit"]
+        for key,lower,upper in (("scale",25,300),("top",0,100),("bottom",0,100)):
+            if key in background:
+                value=background[key]
+                require(type(value) is int and lower<=value<=upper,"模板背景数值超出范围。")
+                clean[key]=value
+        if "photo" in clean or "assetId" in clean:
+            result["background"]=clean
+    return result
 
 def bootstrap(db):
     for raw in json.loads((ROOT/"starter-templates.json").read_text(encoding="utf-8")):
@@ -184,7 +271,8 @@ def manage(db,data):
         draft=version_at(db,key,data.get("version")) if operation=="restore" else validate_template(data.get("draft"))
         db.execute("UPDATE approval_templates SET draft=?,revision=revision+1,updated=? WHERE id=?",(packed(draft),timestamp(),key))
         if operation=="publish":
-            require(draft["components"] and draft["amountSources"],"发布前请添加可填写的金额来源。")
+            require(draft["components"],"发布前请添加模块。")
+            require(draft.get("budgetMode")=="none" or draft["amountSources"],"发布前请添加金额来源，或选择无需预算。")
             audience=data.get("audience")
             require(audience in ("all","accounts","families"),"请选择发布范围。")
             targets=data.get("targets",[])
@@ -224,23 +312,53 @@ def date_value(value,kind):
 
 def proposal_values(snapshot,raw,members,read_image,strict):
     require(isinstance(raw,dict),"提案数据无效。")
+    components=list(nodes(snapshot["components"]))
+    singles=[item["id"] for item in components if item["type"]=="date-picker"]
+    ranges=[item["id"] for item in components if item["type"]=="date-range"]
+    if len(singles)==len(ranges)==1:
+        primary,legacy=ranges[0],singles[0]
+        raw_value=raw.get(primary,raw.get(legacy))
+        raw={**raw,primary:raw_value,legacy:raw_value}
     output={}
     costs=[]
+    sources=[] if snapshot.get("budgetMode")=="none" else snapshot["amountSources"]
     def money(value,limit=99_999_999_999):
         require(type(value) is int and 0 <= value <= limit,"请输入有效金额。")
         return value
     def photo(value):
         return read_image({"photo":value},"photo",38_000)
-    for item in nodes(snapshot["components"]):
+    for item in components:
         key,kind,config=item["id"],item["type"],item["config"]
         value=raw.get(key)
         if value in (None,"",[]):
             require(not(strict and config.get("required")),f"请填写「{config.get('label') or TYPES[kind][0]}」。")
             continue
-        if kind in ("input","text-area","choice","location-picker"):
+        if kind=="choice":
+            options=config.get("options",[])
+            if isinstance(value,str):
+                value=string(value,60,1)
+                require(value in options,"请选择有效选项。")
+            else:
+                require(isinstance(value,dict),"选项数据无效。")
+                custom=value.get("custom")
+                require(isinstance(custom,list) and len(custom)<=20,"最多新增 20 个选项。")
+                custom=list(dict.fromkeys(string(entry,60,1) for entry in custom))
+                require(not any(entry in options for entry in custom),"新增选项与预设重复。")
+                selected=string(value.get("selected",""),60)
+                require(not selected or selected in options or selected in custom,"请选择有效选项。")
+                require(not(strict and config.get("required")) or selected,"请选择必填选项。")
+                value=dict(selected=selected,custom=custom)
+        elif kind=="route-map":
+            require(isinstance(value,dict),"地图地点无效。")
+            address=string(value.get("address",""),100,1)
+            lat,lon=value.get("lat"),value.get("lon")
+            value=dict(address=address)
+            if lat is not None or lon is not None:
+                require(type(lat) in (int,float) and type(lon) in (int,float) and -90<=lat<=90 and -180<=lon<=180,
+                        "地图坐标无效。")
+                value.update(lat=lat,lon=lon)
+        elif kind in ("input","text-area","location-picker"):
             value=string(value,config.get("maxLength",500 if kind=="text-area" else 100))
-            if kind=="choice":
-                require(value in config.get("options",[]),"请选择有效选项。")
         elif kind=="hero-cover":
             require(isinstance(value,dict),"封面数据无效。")
             custom={}
@@ -249,16 +367,19 @@ def proposal_values(snapshot,raw,members,read_image,strict):
             if config.get("allowImageUpload") and value.get("photo"):
                 custom["photo"]=photo(value["photo"])
             value=custom
-        elif kind in ("date-picker","date-time"):
+        elif kind=="date-time" or kind=="date-picker" and isinstance(value,str):
             value=date_value(value,kind)
-        elif kind=="date-range":
-            require(isinstance(value,dict),"日期范围无效。")
-            start,end=value.get("start"),value.get("end")
+        elif kind in ("date-range","date-picker"):
+            require(isinstance(value,(dict,str)),"日期范围无效。")
+            start,end=(value,value) if isinstance(value,str) else (value.get("start"),value.get("end"))
             clean={}
             if start:
                 clean["start"]=date_value(start,kind)
             if end:
                 clean["end"]=date_value(end,kind)
+            elif start:
+                clean["end"]=clean["start"]
+                end=start
             require(not strict or (start and end and start<=end),"请选择有效的起止日期。")
             value=clean
         elif kind=="member-picker":
@@ -266,7 +387,7 @@ def proposal_values(snapshot,raw,members,read_image,strict):
             value=list(dict.fromkeys(value))
         elif kind=="amount":
             value=money(value)
-            if key in snapshot["amountSources"] and value:
+            if key in sources and value:
                 costs.append(dict(name=(config.get("label") or "申请金额")[:40],amount=value))
         elif kind in ("expense-list","product-list","image-content-list"):
             require(isinstance(value,list) and len(value)<=config.get("maxItems",30),"清单条目超出上限。")
@@ -288,7 +409,7 @@ def proposal_values(snapshot,raw,members,read_image,strict):
                     amount=money(row.get("amount",0))
                 if kind!="image-content-list":
                     entry["amount"]=amount
-                if key in snapshot["amountSources"] and amount:
+                if key in sources and amount:
                     costs.append(dict(name=name[:40] or config.get("label","费用")[:40],amount=amount))
                 clean.append(entry)
             value=clean
@@ -346,7 +467,8 @@ def family_api(db,family,actor,method,action,data,write_plan,read_image,today):
     category=string(meta.get("category",""),32,1 if submit else 0)
     content=dict(snapshot=snapshot,values=values,meta=dict(title=title,reason=reason,category=category))
     if submit:
-        require(bool(costs),"请填写大于零的申请金额。")
+        no_budget=snapshot.get("budgetMode")=="none"
+        require(no_budget or bool(costs),"请填写大于零的申请金额。")
         start=end=today
         participants=[]
         for item in nodes(snapshot["components"]):
@@ -355,13 +477,14 @@ def family_api(db,family,actor,method,action,data,write_plan,read_image,today):
                 continue
             if item["type"]=="member-picker":
                 participants=list(dict.fromkeys(participants+value))
-            if item["type"]=="date-range":
+            if item["type"] in ("date-range","date-picker") and isinstance(value,dict):
                 start,end=value["start"],value["end"]
-            if item["type"] in ("date-picker","date-time"):
+            elif item["type"] in ("date-picker","date-time"):
                 start=end=value[:10]
         require(previous_plan or not db.execute("SELECT 1 FROM family_plans WHERE family=? AND id=?",(family,key)).fetchone(),"提案编号已存在。",409)
         write_plan(db,family,actor,dict(operation="save",id=key,name=title,reason=reason,description="",category=category,
-              date=start,endDate=end,amount=sum(it["amount"] for it in costs),costs=costs,submit=True),allow_template_edit=bool(previous_plan))
+              date=start,endDate=end,amount=sum(it["amount"] for it in costs),costs=costs,submit=True),
+              allow_template_edit=bool(previous_plan),allow_zero_budget=no_budget)
         plan=json.loads(db.execute("SELECT content FROM family_plans WHERE family=? AND id=?",(family,key)).fetchone()[0])
         plan.update(templateProposal=dict(template=template,version=version,snapshot=snapshot,values=values),participants=participants)
         if previous_plan and previous_plan.get("tripComments"):

@@ -3,11 +3,12 @@ import {CalendarDays,ChevronRight,Eye,Heart,Layers,MessageSquare,Plus,Send,Walle
 import {Amount,Avatar,DetailPane,Drawer} from './ui';
 import {Canvas,ModuleIcon,ModuleRenderer,templateStyle} from './template-renderer';
 import {TemplateThumbnail,type TemplateRequest} from './template-designer';
-import {exampleValues,label,listTypes,totalOf,walk,type Proposal,type ProposalDraft,type Release} from './template-model';
+import {exampleValues,label,legacyDatePair,listTypes,totalOf,walk,type Proposal,type ProposalDraft,type Release} from './template-model';
 import {newId} from './id';
 import {actual,cents,planBills,planHeld,pool,statusLabels,threshold,type Family,type Plan} from './domain';
 import type {SharedPlanAction} from './panels';
 import {resizeCover} from './trip-cover';
+import {canvasWidth} from './template-layout';
 
 type CenterData={releases:Release[];drafts:ProposalDraft[]};
 export function TemplateCenter({family,request,onSubmit}:{family:Family;request:TemplateRequest;onSubmit:(id:string)=>Promise<void>}){
@@ -54,7 +55,7 @@ export function TemplateCenter({family,request,onSubmit}:{family:Family;request:
     </div></article>)}</div>
     {data&&!releases.length&&!error&&<div className="tpl-empty">{favorites?'还没有收藏的模板。':'这个家庭暂无可用模板。'}</div>}
     {Boolean(data?.drafts.length)&&<section className="tpl-drafts"><h2>我的提案草稿</h2>{data?.drafts.map(item=><button className="button outline" type="button" key={item.id} onClick={()=>setDraft(item)}>{item.meta.title||item.snapshot.name} <ChevronRight size={16}/></button>)}</section>}
-    {preview&&<Drawer title={preview.snapshot.name} titleIcon={<Layers size={21}/>} onClose={()=>setPreview(undefined)} presentation="theme-travel"
+    {preview&&<Drawer title={preview.snapshot.name} titleIcon={<Layers size={21}/>} onClose={()=>setPreview(undefined)} presentation="theme-travel" contentWidth={preview.snapshot.canvasWidth??canvasWidth}
       footer={<button className="button primary" onClick={()=>start(preview)}>用此模板创建</button>}>
       <div className="tpl-sample-note">示例内容 · 创建后填写你的实际安排</div>
       <Canvas schema={preview.snapshot} values={exampleValues(preview.snapshot)} members={family.members}/>
@@ -74,18 +75,27 @@ export function ProposalComposer({initial,family,close,save,allowDraft=true}:{in
     try{await save(data,submit);}catch(ex){setError(ex instanceof Error?ex.message:'保存失败，请重试。');}
     finally{setBusy(false);}
   }
-  return <Drawer title={preview?'预览家庭提案':'填写家庭提案'} titleIcon={<CalendarDays size={21}/>} onClose={()=>{if(!busy)close();}} presentation="theme-travel"
-    footer={<div className="tpl-proposal-footer"><span><Wallet size={19}/>申请总额 <strong><Amount n={total}/></strong></span>
+  function showPreview(){
+    const pair=legacyDatePair(snapshot);
+    const read=(id:string)=>pair&&(id===pair.legacy||id===pair.primary)?data.values[pair.primary]??data.values[pair.legacy]:data.values[id];
+    const missing=walk(snapshot.components).find(item=>item.config.required&&(
+      read(item.id)===undefined||read(item.id)===''||
+      Array.isArray(read(item.id))&&(read(item.id) as unknown[]).length===0));
+    if(missing){setError('请填写「'+label(missing)+'」。');return;}
+    setError('');setPreview(true);
+  }
+  return <Drawer title={preview?'预览家庭提案':'填写家庭提案'} titleIcon={<CalendarDays size={21}/>} onClose={()=>{if(!busy)close();}} presentation="theme-travel" contentWidth={snapshot.canvasWidth??canvasWidth}
+    footer={<div className="tpl-proposal-footer"><span><Wallet size={19}/>{snapshot.budgetMode==='none'?'无需预算':<>申请总额 <strong><Amount n={total}/></strong></>}</span>
       <button className="button outline" disabled={busy} onClick={()=>preview?setPreview(false):allowDraft?void persist(false):close()}>{preview?'返回填写':allowDraft?'保存草稿':'返回详情'}</button>
       <button className="button primary" disabled={busy} type="submit" form="template-proposal-form">{busy?'正在保存…':preview?'发起审批':'预览提案'}</button></div>}>
-    <form id="template-proposal-form" className="tpl-proposal" onSubmit={event=>{event.preventDefault();if(preview)void persist(true);else{setError('');setPreview(true);}}}>
+    <form id="template-proposal-form" className="tpl-proposal" onSubmit={event=>{event.preventDefault();if(preview)void persist(true);else showPreview();}}>
       {preview?<div className="tpl-proposal-summary"><strong>{data.meta.title}</strong><p>{data.meta.reason}</p></div>:<div className="tpl-proposal-fields">
         <label>提案名称<input required maxLength={40} placeholder="给这次家庭计划起个名字" value={data.meta.title} onChange={event=>setData({...data,meta:{...data.meta,title:event.currentTarget.value}})}/></label>
         <label>账本分类<select required value={data.meta.category} onChange={event=>setData({...data,meta:{...data.meta,category:event.currentTarget.value}})}>{family.categories.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
         <label>申请理由<textarea required maxLength={250} value={data.meta.reason} onChange={event=>setData({...data,meta:{...data.meta,reason:event.currentTarget.value}})}/></label>
       </div>}
-      <Canvas schema={snapshot} values={data.values} members={family.members} mode={preview?'display':'input'} onChange={(id,value)=>setData(old=>({...old,values:{...old.values,[id]:value}}))}/>
-      {error&&<p className="form-error" role="alert">{error}</p>}
+      <Canvas schema={snapshot} values={data.values} members={family.members} familyName={family.name} mode={preview?'display':'input'} onChange={(id,value)=>setData(old=>({...old,values:{...old.values,[id]:value}}))}/>
+      {error&&<p className="form-error tpl-proposal-error" role="alert">{error}</p>}
       {preview&&<p className="tpl-sample-note">当前可申请额度 <Amount n={pool(family).available}/> · 审批通过后锁定额度</p>}
     </form>
   </Drawer>;
@@ -106,7 +116,7 @@ export function TemplatePlanReview({plan,family,member,close,footer,notice,execu
   const discussions=detail==='discussion';
   const supplement=detail==='supplement';
   const waiting=plan.supplements.find(item=>item.status==='voting');
-  const canSupplement=plan.author===member&&['executing','approved'].includes(plan.status);
+  const canSupplement=snapshot.budgetMode!=='none'&&plan.author===member&&['executing','approved'].includes(plan.status);
   const name=(id:string)=>family.members.find(person=>person.id===id)?.name??'家庭成员';
   const available=pool(family).available;
   async function act(action:SharedPlanAction,after?:()=>void){
@@ -133,8 +143,8 @@ export function TemplatePlanReview({plan,family,member,close,footer,notice,execu
       setBusy(true);try{setPhoto(await resizeCover(file,true));}catch(ex){setError(ex instanceof Error?ex.message:'图片处理失败。');}finally{setBusy(false);}
     }}/></label><button type="submit" aria-label="发送讨论" className="button primary" disabled={busy||(!draft.trim()&&!photo&&!reference)}><Send size={17}/></button></div>
   </form>;
-  return <Drawer title="家庭提案审批" titleIcon={<CalendarDays size={21}/>} presentation="theme-travel" onClose={close} onCloseDetail={closeDetail}
-    footer={<div className="tpl-proposal-footer"><span><Wallet size={19}/>申请总额 <strong><Amount n={plan.amount}/></strong></span>{footer}</div>}
+  return <Drawer title="家庭提案审批" titleIcon={<CalendarDays size={21}/>} presentation="theme-travel" onClose={close} onCloseDetail={closeDetail} contentWidth={snapshot.canvasWidth??canvasWidth}
+    footer={<div className="tpl-proposal-footer"><span><Wallet size={19}/>{snapshot.budgetMode==='none'?'无需预算':<>申请总额 <strong><Amount n={plan.amount}/></strong></>}</span>{footer}</div>}
     detail={detail&&<DetailPane title={discussions?'家庭讨论':supplement?'追加审批':current?label(current):'审批记录'} icon={discussions?<MessageSquare size={22}/>:current?<ModuleIcon type={current.type}/>:<Layers size={21}/>}
       onClose={closeDetail} footer={discussions?discussionFooter:undefined}>
       {current&&<div className="tpl-platform" style={templateStyle(snapshot)}><ModuleRenderer node={current} values={values} members={family.members} mode="display" full/></div>}

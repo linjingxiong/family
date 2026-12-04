@@ -5,6 +5,7 @@
     "version": 1,
     "category": "travel",
     "themeId": "mountain",
+    "canvasWidth": 1000,
     "status": "draft",
     "components": [
       {
@@ -16,10 +17,10 @@
           "allowTitleEdit": true,
           "allowImageUpload": true,
           "title": "惠州 · 龙门温泉之旅",
-          "subtitle": "周末泡汤 · 放松身心",
-          "tag": "家庭旅行计划",
+          "align": "bottom",
+          "tag": "FAMILY TRIP",
           "metaDate": "date",
-          "height": 214,
+          "height": 256,
           "radius": 14,
           "metaPlace": "destination",
           "metaMembers": "members"
@@ -31,6 +32,7 @@
         "version": 1,
         "config": {
           "label": "这次的小期待",
+          "showDescription": false,
           "columns": 3,
           "previewCount": 3,
           "expandable": true
@@ -41,12 +43,12 @@
         "type": "layout-container",
         "version": 1,
         "config": {
-          "columns": 2,
-          "ratio": [
-            1,
-            1
-          ],
-          "label": "路线与费用"
+          "layout": {
+            "direction": "row",
+            "gap": 12,
+            "alignItems": "stretch"
+          },
+          "label": "卡片组合"
         },
         "children": [
           {
@@ -54,6 +56,7 @@
             "type": "route-map",
             "version": 1,
             "config": {
+              "label": "旅行路线",
               "originRef": "origin",
               "destinationRef": "destination"
             }
@@ -64,6 +67,7 @@
             "version": 1,
             "config": {
               "previewCount": 4,
+              "showDescription": false,
               "expandable": true
             }
           }
@@ -75,7 +79,9 @@
         "version": 1,
         "config": {
           "label": "出游信息",
-          "columns": 3
+          "inputOnly": true,
+          "columns": 3,
+          "layout": {"direction": "collapse"}
         },
         "children": [
           {

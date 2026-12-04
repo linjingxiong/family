@@ -14,8 +14,10 @@ export function planDateLabel(plan:Pick<Plan,'date'|'endDate'>,full=false){
   return start+' — '+end;
 }
 
-export function PlanDateRange({today,startDate='',endDate=startDate}:{today:string;startDate?:string;endDate?:string}){
-  const [range,setRange]=useState({start:startDate,end:endDate});
+type DateSelection={start:string;end:string};
+export function PlanDateRange({today,startDate='',endDate=startDate,label='计划日期',single=false,allowSingle=false,value,onChange}:{today:string;startDate?:string;endDate?:string;label?:string;single?:boolean;allowSingle?:boolean;value?:DateSelection;onChange?:(selection:DateSelection)=>void}){
+  const [stored,setRange]=useState({start:startDate,end:endDate});
+  const range=value??stored;
   const [pending,setPending]=useState(range);
   const [month,setMonth]=useState((startDate||today).slice(0,7));
   const [open,setOpen]=useState(false);
@@ -27,6 +29,7 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
   const endOfMonth=new Date(first);
   endOfMonth.setUTCMonth(first.getUTCMonth()+1,0);
   const leading=(first.getUTCDay()+6)%7;
+  const caption=single||allowSingle?'选择日期':label==='计划日期'?'选择出发和返回日期':'选择起止日期';
 
   useLayoutEffect(()=>{
     if(!open)return;
@@ -37,9 +40,10 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
       const dialog=trigger.current.closest('dialog')?.getBoundingClientRect();
       const button=trigger.current.getBoundingClientRect();
       if(!dialog)return;
-      const width=304;
+      const width=Math.min(304,innerWidth-24);
       const x=dialog.right+12+width<=innerWidth-12?dialog.right+12:
-        dialog.left-12-width>=12?dialog.left-12-width:undefined;
+        dialog.left-12-width>=12?dialog.left-12-width:
+        value?Math.max(12,Math.min(button.left,innerWidth-width-12)):undefined;
       if(x===undefined){
         if(popover.matches(':popover-open'))popover.hidePopover();
         popover.removeAttribute('popover');
@@ -50,7 +54,9 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
       popover.dataset.floating='true';
       if(!popover.matches(':popover-open'))popover.showPopover();
       popover.style.left=x+'px';
-      popover.style.top=Math.max(12,Math.min(button.top,innerHeight-popover.offsetHeight-12))+'px';
+      const narrow=value&&x>=dialog.left&&x<dialog.right;
+      const top=narrow?(button.bottom+popover.offsetHeight+6<=innerHeight-12?button.bottom+6:button.top-popover.offsetHeight-6):button.top;
+      popover.style.top=Math.max(12,Math.min(top,innerHeight-popover.offsetHeight-12))+'px';
     }
     position();
     if(!popover.dataset.floating)popover.scrollIntoView({block:'nearest'});
@@ -61,7 +67,7 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
       document.removeEventListener('scroll',position,true);
       if(popover.matches(':popover-open'))popover.hidePopover();
     };
-  },[month,open]);
+  },[month,open,Boolean(value)]);
 
   useEffect(()=>{
     if(!open)return;
@@ -72,7 +78,8 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
 
   function dismiss(){setOpen(false);trigger.current?.focus();}
   function pick(value:string){
-    if(!pending.start||pending.end||value<pending.start)setPending({start:value,end:''});
+    if(single)setPending({start:value,end:value});
+    else if(!pending.start||pending.end||value<pending.start)setPending({start:value,end:''});
     else setPending({...pending,end:value});
   }
   function step(offset:number){
@@ -85,14 +92,14 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
   return <div className="plan-date-range" ref={root} onKeyDown={event=>{
     if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();dismiss();}
   }}>
-    <label htmlFor={panelId+'-trigger'}>计划日期</label>
-    <input type="hidden" name="date" value={range.start}/><input type="hidden" name="endDate" value={range.end}/>
+    <label htmlFor={panelId+'-trigger'}>{label}</label>
+    {!onChange&&<><input type="hidden" name="date" value={range.start}/><input type="hidden" name="endDate" value={range.end}/></>}
     <button className="plan-date-trigger" type="button" id={panelId+'-trigger'} ref={trigger} aria-expanded={open} aria-controls={open?panelId:undefined} onClick={()=>{
       if(open){dismiss();return;}
       setPending(range);setMonth((range.start||today).slice(0,7));setOpen(true);
-    }}><CalendarDays size={18} aria-hidden="true"/><span>{range.start?planDateLabel({date:range.start,endDate:range.end}):'选择出发和返回日期'}</span><ChevronDown size={15} aria-hidden="true"/></button>
-    {open&&<div className="plan-date-panel" id={panelId} ref={panel} role="group" aria-label="选择出发和返回日期">
-      <div className="plan-date-endpoints" aria-live="polite"><span>出发 <strong>{pending.start?shortDate(pending.start):'待选择'}</strong></span><span>返回 <strong>{pending.end?shortDate(pending.end):'待选择'}</strong></span></div>
+    }}><CalendarDays size={18} aria-hidden="true"/><span>{range.start?planDateLabel({date:range.start,endDate:range.end}):caption}</span><ChevronDown size={15} aria-hidden="true"/></button>
+    {open&&<div className="plan-date-panel" id={panelId} ref={panel} role="group" aria-label={caption}>
+      {!single&&<div className="plan-date-endpoints" aria-live="polite"><span>{allowSingle||label==='计划日期'?'出发':'开始'} <strong>{pending.start?shortDate(pending.start):'待选择'}</strong></span><span>{allowSingle||label==='计划日期'?'返回':'结束'} <strong>{pending.end?shortDate(pending.end):allowSingle&&pending.start?'当天往返':'待选择'}</strong></span></div>}
       <header className="month-panel-head"><button type="button" aria-label="日历上个月" onClick={()=>step(-1)}><ChevronLeft size={18}/></button><strong aria-live="polite">{monthLabel(month)}</strong><button type="button" aria-label="日历下个月" onClick={()=>step(1)}><ChevronRight size={18}/></button></header>
       <div className="plan-day-grid">
         {weekdays.map(day=><span key={day} className="plan-weekday">{day}</span>)}
@@ -106,7 +113,7 @@ export function PlanDateRange({today,startDate='',endDate=startDate}:{today:stri
             className={endpoint?'range-endpoint':within?'range-inside':undefined} onClick={()=>pick(value)}>{day}</button>;
         })}
       </div>
-      <div className="plan-date-actions"><button type="button" className="button outline" onClick={()=>setPending({start:'',end:''})}>清空</button><button type="button" className="button primary" disabled={!pending.start||!pending.end} onClick={()=>{setRange(pending);dismiss();}}>确认日期</button></div>
+      <div className="plan-date-actions"><button type="button" className="button outline" onClick={()=>{const empty={start:'',end:''};setPending(empty);if(onChange){onChange(empty);dismiss();}}}>清空</button><button type="button" className="button primary" disabled={!pending.start||(!pending.end&&!allowSingle)} onClick={()=>{const selection={...pending,end:pending.end||pending.start};if(onChange)onChange(selection);else setRange(selection);dismiss();}}>确认日期</button></div>
     </div>}
   </div>;
 }
