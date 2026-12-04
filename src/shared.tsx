@@ -14,7 +14,7 @@ import {TemplateCenter} from './template-center';
 
 type User={id:string;name:string;photo?:string};
 type Summary={id:string;name:string;role:string};
-type Session={user:User;families:Summary[];accounts?:User[];templateAdmin?:boolean};
+type Session={user:User;families:Summary[];accounts?:User[];templateAdmin?:boolean;previewAccounts?:User[]};
 type SavedBill=Bill & {version:number};
 type Modal={kind:'new'|'detail'|'edit'|'remove';bill?:SavedBill};
 class ApiError extends Error { constructor(message:string,readonly status:number){super(message);} }
@@ -56,12 +56,12 @@ function AccountSwitcher({session,close,activate}:{session:Session;close:()=>voi
   return <Drawer title="切换账号" onClose={()=>{if(!pending.current)close();}}>
     <div className="account-switcher">
       <div className="account-switch-current"><Avatar member={{...session.user,active:true,role:'成员'}} size={36}/><strong>{session.user.name}</strong><small>当前账号</small></div>
-      {session.accounts?.map(account=><button type="button" key={account.id} className="account-switch-option" disabled={busy} onClick={()=>void run('switch-account',{id:account.id})}><Avatar member={{...account,active:true,role:'成员'}} size={36}/><strong>{account.name}</strong><span>切换</span></button>)}
-      {add?<form className="account-switch-login" onSubmit={login}>
+      {(session.previewAccounts??session.accounts)?.filter(account=>account.id!==session.user.id).map(account=><button type="button" key={account.id} className="account-switch-option" disabled={busy} onClick={()=>void run(session.previewAccounts?'preview-login':'switch-account',{id:account.id})}><Avatar member={{...account,active:true,role:'成员'}} size={36}/><strong>{account.name}</strong><span>切换</span></button>)}
+      {!session.previewAccounts&&(add?<form className="account-switch-login" onSubmit={login}>
         <label>用户名<input name="username" autoComplete="username" required maxLength={150}/></label>
         <label>密码<input name="password" type="password" autoComplete="current-password" required minLength={6} maxLength={128}/></label>
         <button className="button primary" type="submit" disabled={busy}>{busy?'正在切换…':'登录此账号'}</button>
-      </form>:<button type="button" className="button outline" disabled={busy} onClick={()=>setAdd(true)}><Plus size={16}/>登录另一个账号</button>}
+      </form>:<button type="button" className="button outline" disabled={busy} onClick={()=>setAdd(true)}><Plus size={16}/>登录另一个账号</button>)}
       {error&&<p className="form-error" role="alert">{error}</p>}
     </div>
   </Drawer>;
@@ -113,6 +113,18 @@ function Auth({onSession,initialError}:{onSession:(s:Session)=>void;initialError
   const [register,setRegister]=useState(false),[error,setError]=useState(initialError),[busy,setBusy]=useState(false);
   const [photo,setPhoto]=useState(''),[uploading,setUploading]=useState(false);
   const [username,setUsername]=useState('');
+  const [preview,setPreview]=useState<User[]>();
+  useEffect(()=>{
+    let active=true;
+    api<User[]>('preview-login').then(accounts=>{if(active)setPreview(accounts);}).catch(()=>{if(active)setPreview([]);});
+    return ()=>{active=false;};
+  },[]);
+  async function enter(id:string){
+    setBusy(true);setError('');
+    try{onSession(await api<Session>('preview-login',{id}));}
+    catch(ex){setError(message(ex));}
+    finally{setBusy(false);}
+  }
   async function upload(file:File|undefined){
     if(!file)return;
     setUploading(true);setError('');
@@ -129,7 +141,12 @@ function Auth({onSession,initialError}:{onSession:(s:Session)=>void;initialError
     finally{setBusy(false);}
   }
   return <main className="shared-auth"><div className="brand"><span className="brand-mark"><Icon name="home" size={25}/></span><span><strong>家有余</strong><small>家庭共享账本</small></span></div>
-    <Card><h1>{register?'创建账号':'登录家有余'}</h1><p className="muted auth-intro">用你的账号加入家庭，在不同设备上查看同一份账本。</p>
+    {!preview?<Card><p role="status">正在读取登录方式…</p></Card>:preview.length>0?
+      <Card><h1>选择体验账号</h1><p className="muted auth-intro">选择要体验的角色。</p>
+        <div className="account-switcher">{preview.map(account=><button type="button" key={account.id} className="account-switch-option" disabled={busy} onClick={()=>void enter(account.id)}>
+          <Avatar member={{...account,active:true,role:'成员'}} size={36}/><strong>{account.name}</strong><span>进入</span></button>)}</div>
+        {error&&<p className="form-error" role="alert">{error}</p>}</Card>:
+      <Card><h1>{register?'创建账号':'登录家有余'}</h1><p className="muted auth-intro">用你的账号加入家庭，在不同设备上查看同一份账本。</p>
       <form onSubmit={submit} className="shared-form">
         <label>用户名<input name="username" required maxLength={register?25:150} autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)}/></label>
         <label>密码<input name="password" type="password" required minLength={6} maxLength={128} placeholder={register?'至少 6 个字符':undefined} autoComplete={register?'new-password':'current-password'}/></label>
@@ -145,7 +162,7 @@ function Auth({onSession,initialError}:{onSession:(s:Session)=>void;initialError
         <button type="submit" className="button primary" disabled={busy||uploading}>{busy?'正在处理…':register?'注册并登录':'登录'}</button>
       </form>
       <div className="auth-links"><button type="button" className="text-button" disabled={busy||uploading} onClick={()=>{setRegister(!register);setPhoto('');setError('');}}>{register?'已有账号，去登录':'创建账号'}</button></div>
-    </Card>
+    </Card>}
   </main>;
 }
 

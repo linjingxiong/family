@@ -10,12 +10,12 @@
 npm.cmd ci
 npm.cmd run build
 python -X utf8 tests/template_platform_browser.py --preview data/template-platform-preview.sqlite3
-python -X utf8 shared_server.py --port 4189 --db data/template-platform-preview.sqlite3 --template-admin 11111111111111111111111111111111
+python -X utf8 shared_server.py --port 4189 --db data/template-platform-preview.sqlite3 --template-admin 11111111111111111111111111111111 --template-preview-login
 ```
 
 - 管理端 http://127.0.0.1:4189/#template-admin ，用 `模板设计员` 登录。
 - 家庭端 http://127.0.0.1:4189/#templates ，用 `体验家人` 登录。
-- 两个账号的体验密码均为 `template26`，仅用于上述本机独立数据库。普通共享账本启动时，用 `--template-admin <现有账户编号>` 授权。未配置该选项时，没有账户拥有平台管理权。
+- 体验版直接点选账号登录，也可从右上角切换。此入口仅对独立体验库和两个体验账号开放。普通共享账本仍使用密码登录，启动时可用 `--template-admin <现有账户编号>` 授权。
 - 新安装的正常账本会有三套可编辑草稿，管理员发布后家庭成员可见。体验数据库才会预发布。
 
 ## 已验收

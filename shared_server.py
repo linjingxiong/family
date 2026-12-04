@@ -822,6 +822,9 @@ class Handler(BaseHTTPRequestHandler):
                 result, cookie, status = self.api(db, route.path.removeprefix("/api/v1/"), data)
                 if isinstance(result, dict) and "user" in result and "families" in result:
                     result["templateAdmin"] = result["user"]["id"] in self.server.template_admins
+                    if self.server.preview_accounts:
+                        result["previewAccounts"] = [dict(row) for row in db.execute("SELECT id,name FROM users ORDER BY id")
+                                                     if row["id"] in self.server.preview_accounts]
             self.send_json(status, result, cookie)
         except (RequestError, templates.TemplateError) as error:
             self.send_json(error.status, {"error": str(error)})
@@ -856,6 +859,26 @@ class Handler(BaseHTTPRequestHandler):
         ).fetchone()
         if self.command == "POST" and route in ("register", "login"):
             return self.authenticate(db, route, data, now, key)
+        if route == "preview-login":
+            if not self.server.preview_accounts:
+                raise RequestError(404, "本机体验登录未启用。")
+            if self.command == "GET":
+                accounts = [dict(row) for row in db.execute("SELECT id,name FROM users ORDER BY id")
+                            if row["id"] in self.server.preview_accounts]
+                return accounts,None,200
+            target=checked(data,"id",32)
+            if target not in self.server.preview_accounts:
+                raise RequestError(403,"只能选择体验账号。")
+            account=db.execute("SELECT id,name,photo FROM users WHERE id=?",(target,)).fetchone()
+            if account is None:
+                raise RequestError(404,"此体验账号不存在。")
+            if user is not None:
+                if user["id"]==target:
+                    return session_view(db,key,account,now),None,200
+                return self.activate_account(db,key,user,dict(account,expires=now+WEEK),now)
+            token=secrets.token_urlsafe(32)
+            db.execute("INSERT INTO sessions VALUES (?,?,?)",(token_hash(token),target,now+WEEK))
+            return session_view(db,token_hash(token),account,now),token,200
         if user is None:
             raise RequestError(401, "请先登录。")
         actor = user["id"]
@@ -1089,10 +1112,13 @@ def main():
     parser.add_argument("--public-origin", default="", help="HTTPS origin served by the trusted local reverse proxy")
     parser.add_argument("--public-path", default="/", help="URL path prefix stripped by the reverse proxy")
     parser.add_argument("--template-admin", action="append", default=[], help="Existing account ID with template platform privileges")
+    parser.add_argument("--template-preview-login", action="store_true", help="Allow passwordless login to the two disposable template preview accounts")
     args = parser.parse_args()
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", args.public_path):
         parser.error("--public-path must begin and end with a slash")
     origin = urlsplit(args.public_origin)
+    if args.template_preview_login and (args.public_origin or args.public_path!="/" or args.db.name!="template-platform-preview.sqlite3"):
+        parser.error("--template-preview-login requires the local template-platform-preview.sqlite3 database and no public origin")
     if args.public_origin and (origin.scheme != "https" or not origin.hostname or origin.username
                                or origin.path or origin.query or origin.fragment):
         parser.error("--public-origin must be an HTTPS origin without a path")
@@ -1112,6 +1138,7 @@ def main():
         server.public_origin = args.public_origin
         server.public_path = args.public_path
         server.template_admins = set(args.template_admin)
+        server.preview_accounts = {"1"*32,"2"*32} if args.template_preview_login else set()
         print(f"家有余共享账本 · http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()
