@@ -4,7 +4,7 @@ import {ArrowDownRight,ArrowRight,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRi
 import {actual,approvedAmount,billLabels,categoryName,entryLabels,memberName,money,planHeld,pool,summation,totals,visibleBills,budgetRows,statusLabels,threshold,type Family,type Workspace,type Plan,type BudgetRow} from './domain';
 import {Amount,Avatar,BarGraph,Badge,BillRow,Card,CardHead,CategoryArtwork,CategoryRows,Empty,Icon,IconTile,InterfaceMark,Legend,Meta,PlanPhoto,PlanRow,Primary,Ring,TextButton,barsFor,monthLabel,shortDate} from './ui';
 
-export type Route='home'|'book'|'budget'|'pool'|'plans'|'approval'|'analysis'|'settings'|'calendar';
+export type Route='home'|'book'|'budget'|'pool'|'plans'|'approval'|'analysis'|'settings'|'calendar'|'templates'|'template-admin';
 export type PanelType='bill'|'bill-detail'|'budget'|'transfer'|'settle-budget'|'budget-detail'|'plan'|'plan-detail'|'supplement'|'plan-expense'|'plan-refund'|'settlement'|'cancel-plan'|'delete-bill'|'family'|'invite'|'category'|'account'|'notifications';
 export type Open=(type:PanelType,id?:string)=>void;
 type Base={f:Family;m:string;open:Open;go:(page:Route)=>void};

@@ -1,0 +1,301 @@
+[
+  {
+    "id": "travel",
+    "name": "旅游出游",
+    "version": 1,
+    "category": "travel",
+    "themeId": "mountain",
+    "status": "draft",
+    "components": [
+      {
+        "id": "cover",
+        "type": "hero-cover",
+        "version": 1,
+        "config": {
+          "assetId": "mountain-cover",
+          "allowTitleEdit": true,
+          "allowImageUpload": true,
+          "title": "惠州 · 龙门温泉之旅",
+          "subtitle": "周末泡汤 · 放松身心",
+          "tag": "家庭旅行计划",
+          "metaDate": "date",
+          "height": 214,
+          "radius": 14,
+          "metaPlace": "destination",
+          "metaMembers": "members"
+        }
+      },
+      {
+        "id": "expectations",
+        "type": "image-content-list",
+        "version": 1,
+        "config": {
+          "label": "这次的小期待",
+          "columns": 3,
+          "previewCount": 3,
+          "expandable": true
+        }
+      },
+      {
+        "id": "details",
+        "type": "layout-container",
+        "version": 1,
+        "config": {
+          "columns": 2,
+          "ratio": [
+            1,
+            1
+          ],
+          "label": "路线与费用"
+        },
+        "children": [
+          {
+            "id": "route",
+            "type": "route-map",
+            "version": 1,
+            "config": {
+              "originRef": "origin",
+              "destinationRef": "destination"
+            }
+          },
+          {
+            "id": "expenses",
+            "type": "expense-list",
+            "version": 1,
+            "config": {
+              "previewCount": 4,
+              "expandable": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "schedule",
+        "type": "layout-container",
+        "version": 1,
+        "config": {
+          "label": "出游信息",
+          "columns": 3
+        },
+        "children": [
+          {
+            "id": "date",
+            "type": "date-range",
+            "version": 1,
+            "config": {
+              "required": true,
+              "label": "出行日期"
+            }
+          },
+          {
+            "id": "members",
+            "type": "member-picker",
+            "version": 1,
+            "config": {}
+          },
+          {
+            "id": "origin",
+            "type": "location-picker",
+            "version": 1,
+            "config": {
+              "label": "出发地"
+            }
+          },
+          {
+            "id": "destination",
+            "type": "location-picker",
+            "version": 1,
+            "config": {
+              "label": "目的地"
+            }
+          },
+          {
+            "id": "weather",
+            "type": "weather",
+            "version": 1,
+            "config": {
+              "dateRef": "date",
+              "locationRef": "destination"
+            }
+          }
+        ]
+      }
+    ],
+    "amountSources": [
+      "expenses"
+    ],
+    "description": "把目的地、小期待和旅行预算装进一份提案。"
+  },
+  {
+    "id": "grocery",
+    "name": "日常买菜",
+    "version": 1,
+    "category": "grocery",
+    "themeId": "market",
+    "status": "draft",
+    "components": [
+      {
+        "id": "cover",
+        "type": "hero-cover",
+        "version": 1,
+        "config": {
+          "assetId": "market-cover",
+          "allowTitleEdit": true,
+          "allowImageUpload": true,
+          "title": "今日晚餐 · 新鲜食材采购",
+          "subtitle": "用新鲜食材做一顿家常晚饭",
+          "tag": "日常买菜计划",
+          "metaDate": "date",
+          "height": 214,
+          "radius": 14,
+          "metaPlace": "location"
+        }
+      },
+      {
+        "id": "products",
+        "type": "product-list",
+        "version": 1,
+        "config": {
+          "expandable": true,
+          "label": "采购清单",
+          "columns": 3,
+          "previewCount": 3
+        }
+      },
+      {
+        "id": "schedule",
+        "type": "layout-container",
+        "version": 1,
+        "config": {
+          "label": "采购信息",
+          "columns": 3
+        },
+        "children": [
+          {
+            "id": "date",
+            "type": "date-picker",
+            "version": 1,
+            "config": {}
+          },
+          {
+            "id": "location",
+            "type": "location-picker",
+            "version": 1,
+            "config": {
+              "label": "采购地点"
+            }
+          },
+          {
+            "id": "notes",
+            "type": "text-area",
+            "version": 1,
+            "config": {
+              "label": "采购备注"
+            }
+          }
+        ]
+      }
+    ],
+    "amountSources": [
+      "products"
+    ],
+    "description": "把新鲜食材、采购地点和花费列在一处。"
+  },
+  {
+    "id": "movie",
+    "name": "电影之夜",
+    "version": 1,
+    "category": "movie",
+    "themeId": "cinema",
+    "status": "draft",
+    "components": [
+      {
+        "id": "cover",
+        "type": "hero-cover",
+        "version": 1,
+        "config": {
+          "assetId": "cinema-cover",
+          "allowTitleEdit": true,
+          "allowImageUpload": true,
+          "title": "周末观影之夜",
+          "subtitle": "光影相伴 · 一起看一场好电影",
+          "tag": "家庭娱乐提案",
+          "metaDate": "date",
+          "height": 214,
+          "radius": 14,
+          "metaPlace": "location"
+        }
+      },
+      {
+        "id": "movies",
+        "type": "image-content-list",
+        "version": 1,
+        "config": {
+          "label": "想看的电影",
+          "columns": 3,
+          "previewCount": 3,
+          "expandable": true
+        }
+      },
+      {
+        "id": "costs",
+        "type": "layout-container",
+        "version": 1,
+        "config": {
+          "label": "场次与费用",
+          "columns": 2
+        },
+        "children": [
+          {
+            "id": "date",
+            "type": "date-time",
+            "version": 1,
+            "config": {
+              "label": "电影场次"
+            }
+          },
+          {
+            "id": "expenses",
+            "type": "expense-list",
+            "version": 1,
+            "config": {
+              "previewCount": 4,
+              "expandable": true
+            }
+          }
+        ]
+      },
+      {
+        "id": "decision",
+        "type": "layout-container",
+        "version": 1,
+        "config": {
+          "label": "影院和候选",
+          "columns": 2
+        },
+        "children": [
+          {
+            "id": "location",
+            "type": "location-picker",
+            "version": 1,
+            "config": {
+              "label": "影院地点"
+            }
+          },
+          {
+            "id": "vote",
+            "type": "poll",
+            "version": 1,
+            "config": {
+              "optionsRef": "movies"
+            }
+          }
+        ]
+      }
+    ],
+    "amountSources": [
+      "expenses"
+    ],
+    "description": "和家人挑一部电影，安排场次和预算。"
+  }
+]

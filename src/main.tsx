@@ -14,6 +14,7 @@ import {Tour,TourLink} from './tour';
 import {TripPreview} from './trip-preview';
 import {ApprovalThemeGallery} from './approval-theme-gallery';
 import './style.css';
+import './template-platform.css';
 
 const routes:Route[]=['home','book','budget','pool','plans','approval','analysis','settings'];
 function readRoute():Route{const hash=location.hash.slice(1) as Route;return routes.includes(hash)?hash:'home';}

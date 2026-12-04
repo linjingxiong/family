@@ -1,0 +1,63 @@
+{
+  "id": "movie",
+  "name": "电影之夜",
+  "version": 1,
+  "category": "movie",
+  "themeId": "cinema",
+  "status": "draft",
+  "components": [
+    {
+      "id": "cover",
+      "type": "hero-cover",
+      "version": 1,
+      "config": {
+        "assetId": "cinema-cover",
+        "allowTitleEdit": true,
+        "allowImageUpload": true
+      }
+    },
+    {
+      "id": "movies",
+      "type": "image-content-list",
+      "version": 1,
+      "config": {
+        "label": "想看的电影",
+        "columns": 3,
+        "previewCount": 3,
+        "expandable": true
+      }
+    },
+    {
+      "id": "vote",
+      "type": "poll",
+      "version": 1,
+      "config": {
+        "optionsRef": "movies"
+      }
+    },
+    {
+      "id": "date",
+      "type": "date-time",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "location",
+      "type": "location-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "expenses",
+      "type": "expense-list",
+      "version": 1,
+      "config": {
+        "previewCount": 4,
+        "expandable": true
+      }
+    }
+  ],
+  "amountSources": [
+    "expenses"
+  ]
+}

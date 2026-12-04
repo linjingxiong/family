@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {ChevronDown,LogOut,Menu,Plus,RefreshCw,UsersRound} from 'lucide-react';
 import {type Bill,type Family,type LedgerGoal,today,billLabels,memberName,categoryName,money} from './domain';
 import {BillForm,BudgetPanel,SharedPlanPanel,isBudgetPanel,type BudgetAction,type SharedPlanAction} from './panels';
@@ -9,10 +9,12 @@ import {guideKey,onboardingStage} from './onboarding';
 import {Avatar,Card,CardHead,Drawer,Empty,Icon,IconTile,Primary} from './ui';
 import {ThemeOptions,useTheme} from './themes';
 import {LifeCalendar,type CalendarChange} from './life-calendar';
+import {TemplateAdmin} from './template-designer';
+import {TemplateCenter} from './template-center';
 
 type User={id:string;name:string;photo?:string};
 type Summary={id:string;name:string;role:string};
-type Session={user:User;families:Summary[];accounts?:User[]};
+type Session={user:User;families:Summary[];accounts?:User[];templateAdmin?:boolean};
 type SavedBill=Bill & {version:number};
 type Modal={kind:'new'|'detail'|'edit'|'remove';bill?:SavedBill};
 class ApiError extends Error { constructor(message:string,readonly status:number){super(message);} }
@@ -66,7 +68,7 @@ function AccountSwitcher({session,close,activate}:{session:Session;close:()=>voi
 }
 function sharedRoute(): Route {
   const page=location.hash.slice(1);
-  return page==='book'||page==='settings'||page==='budget'||page==='pool'||page==='plans'||page==='approval'||page==='analysis'||page==='calendar'?page:'home';
+  return page==='book'||page==='settings'||page==='budget'||page==='pool'||page==='plans'||page==='approval'||page==='analysis'||page==='calendar'||page==='templates'||page==='template-admin'?page:'home';
 }
 function savedDeferral(key:string){
   try{return localStorage.getItem(key)==='1';}catch{return false;}
@@ -311,6 +313,8 @@ export function SharedApp() {
     try{await action('logout',{});activeAccount.current='';choose('');go('home');setSession(null);setInfo('');setAuthError('');lastPlan.current=undefined;notifyAccountChange();}
     catch(ex){setError(message(ex));}
   }
+  const templateActor=session?.user.id;
+  const templateRequest=useCallback(<T,>(path:string,body?:object)=>api<T>(path,body,templateActor),[templateActor]);
   if(loading)return <main className="shared-auth"><Card><p role="status">正在连接共享账本…</p></Card></main>;
   if(!session)return <Auth onSession={next=>{signedIn(next);notifyAccountChange();}} initialError={authError}/>;
   const actor=session.user;
@@ -321,7 +325,7 @@ export function SharedApp() {
     if(isBudgetPanel(kind)){setInfo('');setBudgetPanel({type:kind,id:billId,month:m});}
     if(kind==='bill-detail'&&family){setBudgetPanel(undefined);const bill=family.bills.find(b=>b.id===billId) as SavedBill|undefined;if(bill)setModal({kind:'detail',bill});}
   };
-  const currentRoute=!id?'settings':route;
+  const currentRoute=route==='template-admin'?'template-admin':!id?'settings':route;
   const monthControl=<MonthPicker m={m} onChange={setMonth}/>;
   const homeToolbar=currentRoute==='home'&&Boolean(family&&m);
   const firstBill=Boolean(family&&!family.hasRecordedBill&&!family.bills.length);
@@ -331,7 +335,7 @@ export function SharedApp() {
   const goalCard=family?
     <GoalCard goal={family.goal} onOpen={role==='管理员'?()=>setGuide('goal'):undefined}/>:undefined;
   return <div className="shell">
-    <Sidebar route={currentRoute} go={go} members={family?.members??[]} expanded={menu} close={()=>setMenu(false)} shared sharedFamily={Boolean(id)} onInvite={role==='管理员'?()=>go('settings'):undefined}/>
+    <Sidebar route={currentRoute} go={go} members={family?.members??[]} expanded={menu} close={()=>setMenu(false)} shared sharedFamily={Boolean(id)} templateAdmin={session.templateAdmin} onInvite={role==='管理员'?()=>go('settings'):undefined}/>
     <main className={'main shared-page page-'+currentRoute}>
     <div className={'utility'+(homeToolbar?' shared-home-toolbar':'')}>
       <div className="mobile-brand"><button className="icon-button" aria-label="展开导航" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={22}/></button><span>家有余</span></div>
@@ -348,7 +352,7 @@ export function SharedApp() {
       </div>
     </div>
     {error&&modal?.kind!=='remove'&&<p role="alert" className="form-error">{error}</p>}{info&&<p className="shared-status" role="status">{info}</p>}
-    {currentRoute==='settings'?<>
+    {currentRoute==='template-admin'?<TemplateAdmin key={actor.id} request={templateRequest} members={family?.members??[]}/>:currentRoute==='settings'?<>
       <PageHead title="家庭管理" detail="创建家庭，或使用家人提供的一次性邀请码加入。"/>
       {goalCard}
       {family&&<Card className="shared-members"><CardHead title={family.name}>{role==='管理员'&&<Primary onClick={invite}>生成邀请码</Primary>}</CardHead>
@@ -360,7 +364,11 @@ export function SharedApp() {
       currentRoute==='budget'?<BudgetPage f={family} m={m} open={open} go={go} monthControl={monthControl} editable={role==='管理员'}/>:
       currentRoute==='pool'?<PoolPage f={family} m={m} open={open} go={go}/>:
       currentRoute==='analysis'?<Analysis f={family} m={m} open={open} go={go} monthControl={monthControl}/>: 
-      currentRoute==='calendar'?<LifeCalendar key={family.id} family={family} today={family.budgetDate??today(family)} save={saveCalendar}
+      currentRoute==='templates'?<TemplateCenter key={family.id+actor.id} family={family} request={templateRequest} onSubmit={async planId=>{
+        const result=await templateRequest<Family>('families/'+family.id);
+        if(selection.current!==family.id)return;
+        serial.current++;setFamily(result);go('plans');open('plan-detail',planId);
+      }}/>:currentRoute==='calendar'?<LifeCalendar key={family.id} family={family} today={family.budgetDate??today(family)} save={saveCalendar}
         onPlan={(initialDate,initialName)=>setPlanPanel({type:'plan',initialDate,initialName})} onView={planId=>open('plan-detail',planId)}/>:
       currentRoute==='plans'||currentRoute==='approval'?<Plans key={currentRoute} f={family} m={m} open={open} go={go} approval={currentRoute==='approval'} member={actor.id} shared/>:
       <Book key={id+'-'+bookVersion} f={family} m={m} open={open} go={go} extra={goalCard} highlightBill={highlightBill} monthControl={<>{monthControl}<button className="button outline" onClick={()=>refresh()}><RefreshCw size={16}/>刷新账本</button></>}/>):<Card><Empty title="正在读取家庭账本" detail="连接恢复后会自动重试。"><button className="button outline" onClick={()=>refresh()}>立即重试</button></Empty></Card>}
@@ -368,10 +376,17 @@ export function SharedApp() {
     {switching&&<AccountSwitcher session={session} close={()=>setSwitching(false)} activate={switchAccount}/>}
     {family&&guide==='goal'&&<GoalWizard existing={family.goal} today={today(family)} close={()=>setGuide(undefined)} save={saveGoal} finish={()=>setGuide(undefined)}/>}
     {family&&planPanel&&<SharedPlanPanel key={planPanel.type+'-'+(planPanel.id??'new')} f={family} member={actor.id} {...planPanel} save={savePlan}
+      retryProposal={async draft=>{
+        await templateRequest('families/'+family.id+'/proposals',{id:draft.id,values:draft.values,meta:draft.meta,submit:true,retry:true});
+        const updated=await templateRequest<Family>('families/'+family.id);
+        if(selection.current===family.id){serial.current++;setFamily(updated);}
+      }}
       onView={planId=>{lastPlan.current={family:id,id:planId};setPlanPanel({type:'plan-detail',id:planId});}} onEdit={planId=>setPlanPanel({type:'plan',id:planId})} onClose={()=>setPlanPanel(undefined)}/>}
     {family&&budgetPanel&&isBudgetPanel(budgetPanel.type)&&<BudgetPanel f={family} m={budgetPanel.month} type={budgetPanel.type} id={budgetPanel.id} onOpenBill={billId=>open('bill-detail',billId)} close={()=>setBudgetPanel(undefined)} editable={role==='管理员'} save={change=>saveBudget(budgetPanel.month,change)}/>}
     {family&&modal&&['new','edit'].includes(modal.kind)&&<BillForm key={modal.kind} f={family} b={modal.bill} member={actor.id} shared onClose={()=>setModal(undefined)} save={saveBill} goSettings={()=>go('settings')}/>}
-    {family&&modal?.kind==='detail'&&modal.bill&&<Drawer title="账单详情" onClose={()=>setModal(undefined)} footer={modal.bill.member===actor.id&&<><button className="button danger" onClick={()=>setModal({...modal,kind:'remove'})}>删除账单</button><button className="button primary" onClick={()=>setModal({...modal,kind:'edit'})}>编辑账单</button></>}>
+    {family&&modal?.kind==='detail'&&modal.bill&&<Drawer title="账单详情" onClose={()=>setModal(undefined)} footer={modal.bill.plan?
+      <button className="button primary" onClick={()=>{const plan=modal.bill?.plan;setModal(undefined);if(plan)open('plan-detail',plan);}}>查看关联计划</button>:
+      modal.bill.member===actor.id&&<><button className="button danger" onClick={()=>setModal({...modal,kind:'remove'})}>删除账单</button><button className="button primary" onClick={()=>setModal({...modal,kind:'edit'})}>编辑账单</button></>}>
       <div className="highlight"><strong>{money(modal.bill.amount)}</strong><span>{billLabels[modal.bill.type]}</span></div>
       {[['备注',modal.bill.note||'无备注'],['日期',modal.bill.date.replace('T',' ')],['成员',memberName(family,modal.bill.member)],['分类',categoryName(family,modal.bill.category)],['账户',family.accounts.find(account=>account.id===modal.bill?.account)?.name]].map(([label,value])=><div className="detail-line" key={label}><span>{label}</span><strong>{value}</strong></div>)}
     </Drawer>}

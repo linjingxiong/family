@@ -1,0 +1,153 @@
+{
+  "themes": {
+    "mountain": {
+      "name": "山野旅行",
+      "accent": "#42624e",
+      "paper": "#f4f5ed"
+    },
+    "market": {
+      "name": "自然生活",
+      "accent": "#61753d",
+      "paper": "#fbf6e9"
+    },
+    "cinema": {
+      "name": "午夜放映",
+      "accent": "#424064",
+      "paper": "#f6f1fb"
+    },
+    "lavender": {
+      "name": "浅紫日常",
+      "accent": "#7545d6",
+      "paper": "#faf7fd"
+    }
+  },
+  "assets": {
+    "mountain-cover": {
+      "name": "山间温泉",
+      "path": "approval-themes/autumn-hot-spring.webp"
+    },
+    "market-cover": {
+      "name": "新鲜食材",
+      "path": "template-platform/market-cover.webp"
+    },
+    "cinema-cover": {
+      "name": "影院夜晚",
+      "path": "template-platform/cinema-cover.webp"
+    },
+    "tomato": {"name":"鲜番茄","path":"template-platform/tomato.webp"},
+    "greens": {"name":"上海青","path":"template-platform/greens.webp"},
+    "eggs": {"name":"土鸡蛋","path":"template-platform/eggs.webp"},
+    "space": {"name":"太空电影主题","path":"template-platform/space.webp"},
+    "animation": {"name":"森林动画主题","path":"template-platform/animation.webp"},
+    "story": {"name":"海边电影主题","path":"template-platform/story.webp"},
+    "forest": {
+      "name": "林间散步",
+      "path": "approval-themes/forest-walk.webp"
+    },
+    "congee": {
+      "name": "砂锅粥",
+      "path": "plan-covers/trip-preview-congee.webp"
+    },
+    "hotel": {
+      "name": "阳光客房",
+      "path": "plan-covers/trip-preview-linen.webp"
+    }
+  },
+  "types": {
+    "hero-cover": [
+      "主题封面",
+      "内容展示",
+      "image"
+    ],
+    "text": [
+      "标题说明",
+      "内容展示",
+      "text"
+    ],
+    "divider": [
+      "分隔线",
+      "内容展示",
+      "minus"
+    ],
+    "image-content-list": [
+      "图片画册",
+      "内容展示",
+      "images"
+    ],
+    "input": [
+      "单行文本",
+      "输入录入",
+      "text"
+    ],
+    "text-area": [
+      "多行说明",
+      "输入录入",
+      "text"
+    ],
+    "amount": [
+      "金额",
+      "输入录入",
+      "wallet"
+    ],
+    "choice": [
+      "下拉选择",
+      "输入录入",
+      "list"
+    ],
+    "date-picker": [
+      "日期",
+      "计划信息",
+      "calendar"
+    ],
+    "date-range": [
+      "日期范围",
+      "计划信息",
+      "calendar"
+    ],
+    "date-time": [
+      "日期时间",
+      "计划信息",
+      "calendar"
+    ],
+    "member-picker": [
+      "家庭成员",
+      "计划信息",
+      "users"
+    ],
+    "location-picker": [
+      "地点",
+      "计划信息",
+      "map"
+    ],
+    "route-map": [
+      "路线地图",
+      "计划信息",
+      "route"
+    ],
+    "weather": [
+      "天气",
+      "计划信息",
+      "weather"
+    ],
+    "product-list": [
+      "商品清单",
+      "清单与费用",
+      "basket"
+    ],
+    "expense-list": [
+      "费用明细",
+      "清单与费用",
+      "receipt"
+    ],
+    "poll": [
+      "选择投票",
+      "互动与决策",
+      "vote"
+    ],
+    "layout-container": [
+      "布局容器",
+      "布局容器",
+      "layout"
+    ]
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "id": "travel",
+  "name": "旅游出游",
+  "version": 1,
+  "category": "travel",
+  "themeId": "mountain",
+  "status": "draft",
+  "components": [
+    {
+      "id": "cover",
+      "type": "hero-cover",
+      "version": 1,
+      "config": {
+        "assetId": "mountain-cover",
+        "allowTitleEdit": true,
+        "allowImageUpload": true
+      }
+    },
+    {
+      "id": "date",
+      "type": "date-range",
+      "version": 1,
+      "config": {
+        "required": true
+      }
+    },
+    {
+      "id": "members",
+      "type": "member-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "origin",
+      "type": "location-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "destination",
+      "type": "location-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "weather",
+      "type": "weather",
+      "version": 1,
+      "config": {
+        "dateRef": "date",
+        "locationRef": "destination"
+      }
+    },
+    {
+      "id": "expectations",
+      "type": "image-content-list",
+      "version": 1,
+      "config": {
+        "label": "这次的小期待",
+        "columns": 3,
+        "previewCount": 3,
+        "expandable": true
+      }
+    },
+    {
+      "id": "details",
+      "type": "layout-container",
+      "version": 1,
+      "config": {
+        "columns": 2,
+        "ratio": [
+          1,
+          1
+        ]
+      },
+      "children": [
+        {
+          "id": "route",
+          "type": "route-map",
+          "version": 1,
+          "config": {
+            "originRef": "origin",
+            "destinationRef": "destination"
+          }
+        },
+        {
+          "id": "expenses",
+          "type": "expense-list",
+          "version": 1,
+          "config": {
+            "previewCount": 4,
+            "expandable": true
+          }
+        }
+      ]
+    }
+  ],
+  "amountSources": [
+    "expenses"
+  ]
+}

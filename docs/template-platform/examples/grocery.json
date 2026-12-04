@@ -1,0 +1,49 @@
+{
+  "id": "grocery",
+  "name": "日常买菜",
+  "version": 1,
+  "category": "grocery",
+  "themeId": "market",
+  "status": "draft",
+  "components": [
+    {
+      "id": "cover",
+      "type": "hero-cover",
+      "version": 1,
+      "config": {
+        "assetId": "market-cover",
+        "allowTitleEdit": true,
+        "allowImageUpload": true
+      }
+    },
+    {
+      "id": "date",
+      "type": "date-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "products",
+      "type": "product-list",
+      "version": 1,
+      "config": {
+        "expandable": true
+      }
+    },
+    {
+      "id": "location",
+      "type": "location-picker",
+      "version": 1,
+      "config": {}
+    },
+    {
+      "id": "notes",
+      "type": "text-area",
+      "version": 1,
+      "config": {}
+    }
+  ],
+  "amountSources": [
+    "products"
+  ]
+}

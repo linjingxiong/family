@@ -7,6 +7,8 @@ import type {Open,PanelType} from './pages';
 import {planDateLabel,PlanCostFields,PlanDateRange,readPlanDetails} from './plan-fields';
 import {resizeCover,TripApprovalCover,TripFields,TripHighlights} from './trip-cover';
 import {TravelApplicationPreview} from './travel-application-preview';
+import {ProposalComposer,TemplatePlanReview} from './template-center';
+import type {ProposalDraft} from './template-model';
 
 export type Operate=(action:(f:Family)=>void,message:string,key?:string)=>void;
 const get=(d:FormData,k:string)=>String(d.get(k)??'').trim();
@@ -46,6 +48,7 @@ function FormPanel({title,onClose,children,submit,buttons,presentation,kicker,pr
 }
 const submitButton=(text:string,value:string,primary=true)=><button form="panel-form" type="submit" className={'button '+(primary?'primary':'outline')} value={value}>{text}</button>;
 export function BillForm({f,b,member,p,refund,onClose,save,goSettings,shared=false,example}:{f:Family;b?:Bill;member:string;p?:Plan;refund?:boolean;onClose:()=>void;save:(b:Bill)=>void|Promise<void>;goSettings:()=>void;shared?:boolean;example?:Bill}){
+  const [billId]=useState(()=>b?.id??newId());
   const [type,setType]=useState<BillType>(p?refund?'refund':'expense':b?.type??'expense');
   const [details,setDetails]=useState(false);
   const [account,setAccount]=useState(b?.account??example?.account??f.accounts[0]?.id??'');
@@ -63,7 +66,7 @@ export function BillForm({f,b,member,p,refund,onClose,save,goSettings,shared=fal
   const noteField=<Field label="备注" wide><input name="note" maxLength={100} defaultValue={b?.note??example?.note} placeholder="这笔款项的用途"/></Field>;
   return <FormPanel title={p?(refund?'记录计划退款':'记录计划消费'):b?'编辑账单':'快速记账'} presentation={compact?'quick-bill':undefined} preview={Boolean(example)} onClose={onClose} submit={async data=>{
     const day=get(data,'date'),time=get(data,'time');
-    const item:Bill={id:b?.id??newId(), type,amount:cents(data.get('amount')),date:day+(time?'T'+time:''),category:p?.category??(type==='income'?'income':type==='transfer'?'transfer':get(data,'category')),member:get(data,'member'),account:get(data,'account'),toAccount:type==='transfer'?get(data,'to'):undefined,note:get(data,'note'),attachment:await attachment(data,b?.attachment),refundOf:refund?get(data,'refundOf'):undefined};
+    const item:Bill={id:billId, type,amount:cents(data.get('amount')),date:day+(time?'T'+time:''),category:p?.category??(type==='income'?'income':type==='transfer'?'transfer':get(data,'category')),member:get(data,'member'),account:get(data,'account'),toAccount:type==='transfer'?get(data,'to'):undefined,note:get(data,'note'),attachment:await attachment(data,b?.attachment),refundOf:refund?get(data,'refundOf'):undefined};
     await save(item);
   }}>
     {p&&<Note>{p.name} · {refund?'请选择原支出后填写退款金额。':'剩余批准额度 '+money(planHeld(f,p.id))+'。超出额度需先通过追加审批。'}</Note>}
@@ -224,13 +227,20 @@ export type SharedPlanAction =
   | {operation:'trip-cover';id:string;upload:string}
   | {operation:'trip-reaction';id:string;index:number;liked:boolean}
   | {operation:'trip-costs';id:string;previous:{name:string;amount:number}[];costs:{name:string;amount:number}[]}
-  | {operation:'trip-comment';id:string;message:string;body:string;photo?:string;replyTo?:string;reference?:import('./domain').TripReference}
+  | {operation:'trip-comment';id:string;message:string;body:string;photo?:string;replyTo?:string;reference?:import('./domain').TripReference;templateReference?:string}
   | {operation:'trip-comment-react';id:string;message:string;reaction:'like'|'heart'|null}
+  | {operation:'template-poll';id:string;component:string;index:number}
+  | {operation:'template-start'|'template-complete';id:string}
+  | {operation:'template-payment';id:string;bill:Bill}
+  | {operation:'template-supplement';id:string;supplement:string;amount:number;reason:string}
+  | {operation:'template-supplement-vote';id:string;supplement:string;yes:boolean}
+  | {operation:'template-supplement-withdraw';id:string;supplement:string}
   | {operation:'cancel';id:string};
 
-export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,example=false,initialDate,initialName}:{
+export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,retryProposal,example=false,initialDate,initialName}:{
   f:Family;member:string;type:'plan'|'plan-detail';id?:string;onClose:()=>void;
   onView:(id:string)=>void;onEdit:(id:string)=>void;save:(action:SharedPlanAction)=>Promise<Family>;example?:boolean;initialDate?:string;initialName?:string;
+  retryProposal?:(draft:ProposalDraft)=>Promise<void>;
 }){
   const plan=f.plans.find(item=>item.id===id);
   const [key]=useState(()=>id??newId());
@@ -245,6 +255,8 @@ export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,exa
   const [receipt,setReceipt]=useState<{choice:boolean}>();
   const [showComment,setShowComment]=useState(false);
   const [comment,setComment]=useState('');
+  const [payment,setPayment]=useState<'expense'|'refund'>();
+  const [revising,setRevising]=useState(false);
   const current=pool(f);
   if(type==='plan')return <FormPanel title={plan?'编辑家庭计划':'发起家庭计划'} presentation="plan-form" onClose={onClose}
     aside={<aside className="plan-composer-preview" aria-label="申请预览">
@@ -286,8 +298,8 @@ export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,exa
   const approved=plan.status==='approved';
   const isOpenTrip=Boolean(plan.trip&&(plan.status==='voting'||approved));
   const approvalLock=f.ledger.find(item=>item.ref===plan.id&&item.kind==='APPLICATION_LOCK');
-  const canEdit=author&&['draft','insufficient'].includes(plan.status);
-  const canCancel=author&&['draft','voting','approved','insufficient'].includes(plan.status);
+  const canEdit=author&&!plan.templateProposal&&['draft','insufficient'].includes(plan.status);
+  const canCancel=author&&(['draft','voting','approved','insufficient'].includes(plan.status)||Boolean(plan.templateProposal&&plan.status==='executing'));
   async function act(action:SharedPlanAction){
     if(sending.current)return;
     sending.current=true;setBusy(true);setError('');
@@ -302,6 +314,28 @@ export function SharedPlanPanel({f,member,type,id,onClose,onView,onEdit,save,exa
     :mayVote?<>{example&&<button className="text-button trip-example-comment" type="button" aria-expanded={showComment} onClick={()=>setShowComment(value=>!value)}><MessageCircle size={17}/>添加留言</button>}<button className="button outline vote-no" disabled={busy} onClick={()=>void act({operation:'vote',id:plan.id,yes:false})}>{example?'不同意':'反对'}</button><Action disabled={busy} onClick={()=>void act({operation:'vote',id:plan.id,yes:true})}>{example?'同意':'同意计划'}</Action></>
     :<>{canCancel&&<button className="button outline" disabled={busy} onClick={()=>setConfirmCancel(true)}>撤回计划</button>}{canEdit?<Action onClick={()=>onEdit(plan.id)}>编辑申请</Action>:<Action onClick={onClose}>完成</Action>}</>;
   const authorAvatar=<Avatar member={f.members.find(item=>item.id===plan.author)} size={25}/>;
+  if(plan.templateProposal&&revising&&retryProposal)return <ProposalComposer family={f}
+    initial={{...plan.templateProposal,id:plan.id,meta:{title:plan.name,reason:plan.reason,category:plan.category}}} allowDraft={false}
+    close={()=>setRevising(false)} save={async draft=>{await retryProposal(draft);setReceipt(undefined);setRevising(false);}}/>;
+  if(plan.templateProposal&&payment)return <BillForm f={f} member={member} p={plan} refund={payment==='refund'} shared
+    onClose={()=>setPayment(undefined)} goSettings={()=>setPayment(undefined)}
+    save={async bill=>{await save({operation:'template-payment',id:plan.id,bill});setPayment(undefined);}}/>;
+  if(plan.templateProposal)return <TemplatePlanReview plan={{...plan,templateProposal:plan.templateProposal}} family={f} member={member} close={onClose}
+    footer={footer} save={save} execution={!confirmCancel&&<div className="tpl-execution">
+      {author&&plan.status==='insufficient'&&retryProposal&&<button className="button primary" onClick={()=>setRevising(true)}>调整后重新申请</button>}
+      {author&&approved&&<button className="button primary" disabled={busy} onClick={()=>void act({operation:'template-start',id:plan.id})}>开始执行</button>}
+      {plan.status==='executing'&&<button className="button outline" disabled={busy} onClick={()=>setPayment('expense')}>记录计划消费</button>}
+      {['executing','completed','cancelled'].includes(plan.status)&&planBills(f,plan.id).some(item=>item.type==='expense')&&
+        <button className="button outline" disabled={busy} onClick={()=>setPayment('refund')}>记录计划退款</button>}
+      {author&&plan.status==='executing'&&<button className="button primary" disabled={busy} onClick={()=>void act({operation:'template-complete',id:plan.id})}>完成结算</button>}
+    </div>} notice={<>
+      {approved&&<div className="travel-live-status" role="status">家庭计划已通过 · 已锁定 <Amount n={planHeld(f,plan.id)}/></div>}
+      {receipt&&!approved&&<p role="status">{receipt.choice?'你的同意已记录':'你的反对已记录'}</p>}
+      {plan.status==='insufficient'&&<Note>预备池可用额度不足。</Note>}
+      {author&&plan.status==='voting'&&<small className="travel-live-status">申请人不可为自己的计划投票。</small>}
+      {confirmCancel&&<Note>{approved||plan.status==='executing'?'撤回后将释放尚未使用的锁定额度。':'撤回后，这项计划将结束审批。'}</Note>}
+      {error&&<p className="form-error" role="alert">{error}</p>}
+    </>}/>;
   if(plan.trip&&!example)return <TravelApplicationPreview close={onClose} shared={{
     plan, members:f.members, member, available:current.available, save, footer, mayVote, canEdit, edit:()=>onEdit(plan.id),
     extra:<>

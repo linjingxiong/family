@@ -22,9 +22,9 @@ function SidebarGlyph({name}:{name:keyof typeof sidebarGlyphs}){
   </svg>;
 }
 
-export function Sidebar({route,go,members,expanded,close,onMember,onInvite,shared=false,sharedFamily=true}:{
+export function Sidebar({route,go,members,expanded,close,onMember,onInvite,shared=false,sharedFamily=true,templateAdmin=false}:{
   route:Route;go:(route:Route)=>void;members:Member[];expanded:boolean;close:()=>void;
-  onMember?:(id:string)=>void;onInvite?:()=>void;shared?:boolean;sharedFamily?:boolean
+  onMember?:(id:string)=>void;onInvite?:()=>void;shared?:boolean;sharedFamily?:boolean;templateAdmin?:boolean
 }){
   function link(page:Route,icon:keyof typeof sidebarGlyphs,label:string){
     const current=route===page||route==='approval'&&page==='plans';
@@ -35,7 +35,8 @@ export function Sidebar({route,go,members,expanded,close,onMember,onInvite,share
     <aside className={'sidebar '+(expanded?'expanded':'')} aria-label="主导航">
       <a className="brand" href="#home" onClick={event=>{event.preventDefault();go('home');}}><InterfaceMark name="brand"/><span><strong>家有余</strong><small>让家庭财务更有计划</small></span></a>
       <nav>{links.filter(([page])=>!shared||page==='home'||page==='book'||sharedFamily&&(page==='budget'||page==='pool'||page==='plans'||page==='analysis')).map(([page,icon,label])=>
-        page==='plans'&&shared&&sharedFamily?<div className="calendar-nav-group" key={page}>{link(page,icon,label)}{link('calendar','calendar','生活日历')}</div>:link(page,icon,label))}</nav>
+        page==='plans'&&shared&&sharedFamily?<div className="calendar-nav-group" key={page}>{link(page,icon,label)}{link('calendar','calendar','生活日历')}{link('templates','plan','审批模板')}</div>:link(page,icon,label))}
+        {templateAdmin&&link('template-admin','settings','模板管理')}</nav>
       <div className="sidebar-bottom"><div className="sidebar-family"><span>家庭成员</span><div className="avatar-strip">
         {members.filter(member=>member.active).slice(0,4).map(member=>onMember?
           <button key={member.id} aria-label={'切换为'+member.name} onClick={()=>onMember(member.id)}><Avatar member={member} size={34}/></button>:

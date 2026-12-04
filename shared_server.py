@@ -19,6 +19,7 @@ import secrets
 import sqlite3
 import time
 from urllib.parse import unquote, urlsplit
+import template_platform as templates
 
 
 ROOT = Path(__file__).resolve().parent
@@ -260,13 +261,64 @@ def read_ledger(db, family):
              date=row["date"], note=row["note"])
         for row in db.execute("SELECT * FROM plan_locks WHERE family=? ORDER BY rowid", (family,))
     ]
-    return sorted(read_surpluses(db, family)+locks, key=lambda item: item["date"])
+    movements = [dict(id="movement-"+row["bill"],kind=row["kind"],ref=row["plan"],total=row["total"],
+                      locked=row["locked"],beforeT=row["before_total"],beforeL=row["before_locked"],
+                      actor=row["actor"],date=row["date"],note=row["note"])
+                 for row in db.execute("SELECT * FROM template_plan_movements WHERE family=? ORDER BY rowid",(family,))]
+    return sorted(read_surpluses(db, family)+locks+movements, key=lambda item: item["date"])
 
 
 def pool_amounts(db, family):
     total = db.execute("SELECT COALESCE(SUM(amount),0) FROM budget_surpluses WHERE family=?", (family,)).fetchone()[0]
     locked = db.execute("SELECT COALESCE(SUM(locked),0) FROM plan_locks WHERE family=?", (family,)).fetchone()[0]
-    return total, locked
+    movement=db.execute("SELECT coalesce(sum(total),0),coalesce(sum(locked),0) FROM template_plan_movements WHERE family=?",(family,)).fetchone()
+    return total+movement[0], locked+movement[1]
+
+
+def template_plan_held(db,family,key):
+    locks=db.execute("SELECT coalesce(sum(locked),0) FROM plan_locks WHERE family=? AND plan=?",(family,key)).fetchone()[0]
+    movements=db.execute("SELECT coalesce(sum(locked),0) FROM template_plan_movements WHERE family=? AND plan=?",(family,key)).fetchone()[0]
+    return locks+movements
+
+
+def write_template_payment(db,family,actor,plan,data):
+    if not plan.get("templateProposal"):
+        raise RequestError(409,"这项计划不是模板提案。")
+    if not isinstance(data,dict) or data.get("type") not in ("expense","refund"):
+        raise RequestError(400,"请选择计划消费或关联退款。")
+    key=plan["id"]
+    clean=dict(data,category=plan["category"],plan=None)
+    bill=normalize_bill(clean,actor,family_categories(db,family))
+    bill["plan"]=key
+    refund=bill["type"]=="refund"
+    if refund:
+        bill["refundOf"]=checked(data,"refundOf",64)
+    old=db.execute("SELECT content,removed FROM bills WHERE family=? AND id=?",(family,bill["id"])).fetchone()
+    if old:
+        if not old["removed"] and json.loads(old["content"])==bill:
+            return
+        raise RequestError(409,"账单编号已使用。")
+    amount=bill["amount"]
+    if refund:
+        entries=[json.loads(row["content"]) for row in db.execute("SELECT content FROM bills WHERE family=? AND removed=0",(family,))]
+        source=next((item for item in entries if item["id"]==bill["refundOf"] and item.get("plan")==key and item["type"]=="expense"),None)
+        repaid=sum(item["amount"] for item in entries if item.get("plan")==key and item["type"]=="refund" and item.get("refundOf")==bill["refundOf"])
+        if plan["status"] not in ("executing","completed","cancelled") or not source or amount+repaid>source["amount"]:
+            raise RequestError(409,"退款须对应本计划的原支出，且不得超出剩余可退金额。")
+        total_delta=amount
+        locked_delta=amount if plan["status"]=="executing" else 0
+    else:
+        if plan["status"]!="executing":
+            raise RequestError(409,"请先开始执行计划。")
+        if amount>template_plan_held(db,family,key):
+            raise RequestError(409,"金额超出剩余批准额度，须先通过追加审批。")
+        total_delta=locked_delta=-amount
+    total,locked=pool_amounts(db,family)
+    db.execute("INSERT INTO bills (family,id,author,content) VALUES (?,?,?,?)",(family,bill["id"],actor,templates.packed(bill)))
+    now=datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
+    db.execute("INSERT INTO template_plan_movements VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+               (family,key,bill["id"],"PLAN_REFUND" if refund else "PLAN_EXPENSE",total_delta,locked_delta,
+                total,locked,actor,now,bill["note"] or plan["name"]))
 
 
 def add_plan_entry(db, family, plan, actor, kind, amount, total, locked, note):
@@ -322,7 +374,7 @@ def read_trip_fields(trip):
     return {**result, "cover": photo}
 
 
-def write_plan(db, family, actor, data):
+def write_plan(db, family, actor, data, *, allow_template_edit=False):
     key = checked(data, "id", 32)
     if not re.fullmatch(r"[a-f0-9]{32}", key):
         raise RequestError(400, "计划编号无效。")
@@ -330,6 +382,8 @@ def write_plan(db, family, actor, data):
     row = db.execute("SELECT content FROM family_plans WHERE family=? AND id=?", (family, key)).fetchone()
     plan = json.loads(row["content"]) if row else None
     if operation == "save":
+        if plan and plan.get("templateProposal") and not allow_template_edit:
+            raise RequestError(409, "模板提案须通过模板服务修改。")
         if plan and (plan["author"] != actor or plan["status"] not in ("draft", "insufficient")):
             raise RequestError(409, "该计划当前无法修改。")
         name, reason = checked(data, "name", 40), checked(data, "reason", 250)
@@ -391,7 +445,7 @@ def write_plan(db, family, actor, data):
             raise RequestError(400, "费用总额超过上限。")
         plan.update(costs=costs, amount=amount, endDate=plan.get("endDate") or plan["date"])
     elif operation in ("trip-comment", "trip-comment-react"):
-        if not plan.get("trip"):
+        if not (plan.get("trip") or plan.get("templateProposal")):
             raise RequestError(409, "此计划没有旅行讨论。")
         comments = plan.setdefault("tripComments", [])
         message = checked(data, "message", 32)
@@ -415,14 +469,21 @@ def write_plan(db, family, actor, data):
                     raise RequestError(400, "留言引用无效。")
                 kind, index = reference.get("kind"), reference.get("index")
                 fields = {"costs": (plan.get("costs") or [], "name"),
-                          "highlights": (plan["trip"].get("highlights") or [], "title")}
+                          "highlights": ((plan.get("trip") or {}).get("highlights") or [], "title")}
                 if kind not in ("costs", "highlights") or type(index) is not int:
                     raise RequestError(400, "留言引用无效。")
                 entries, field = fields[kind]
                 if not 0 <= index < len(entries) or entries[index][field] != reference.get("label"):
                     raise RequestError(409, "引用的内容已修改，请重新选择。")
                 item["reference"] = dict(kind=kind, index=index, label=entries[index][field])
-            if not item["body"] and "photo" not in item and "reference" not in item:
+            component=data.get("templateReference")
+            if component is not None:
+                require_proposal=plan.get("templateProposal")
+                target=next((node for node in templates.nodes(require_proposal["snapshot"]["components"]) if node["id"]==component),None) if require_proposal else None
+                if not target or target["type"] not in ("image-content-list","product-list","expense-list","route-map"):
+                    raise RequestError(400,"引用的提案模块无效。")
+                item["templateReference"]=target["id"]
+            if not item["body"] and "photo" not in item and "reference" not in item and "templateReference" not in item:
                 raise RequestError(400, "请填写留言或上传图片。")
             if data.get("replyTo") is not None:
                 reply = checked(data, "replyTo", 32)
@@ -439,6 +500,16 @@ def write_plan(db, family, actor, data):
                 reactions.pop(actor, None)
             else:
                 reactions[actor] = reaction
+    elif operation == "template-poll":
+        proposal=plan.get("templateProposal")
+        if not proposal or plan["status"] not in ("voting","approved"):
+            raise RequestError(409,"这项提案当前无法选择候选。")
+        key, index=data.get("component"),data.get("index")
+        poll=next((item for item in templates.nodes(proposal["snapshot"]["components"]) if item["id"]==key and item["type"]=="poll"),None)
+        options=proposal["values"].get(poll["config"].get("optionsRef"),[]) if poll else []
+        if type(index) is not int or not 0<=index<len(options):
+            raise RequestError(400,"候选项无效。")
+        plan.setdefault("templatePolls",{}).setdefault(key,{})[actor]=index
     elif operation == "trip-cover":
         if actor != plan["author"] or not plan.get("trip") or plan["status"] not in ("voting", "approved"):
             raise RequestError(403, "当前无法更换这项计划的封面。")
@@ -480,15 +551,88 @@ def write_plan(db, family, actor, data):
             plan["status"] = "rejected"
         elif len(ballot["votes"]) == len(ballot["members"]):
             plan["status"] = "noConsensus"
+    elif operation == "template-payment":
+        write_template_payment(db,family,actor,plan,data.get("bill"))
+    elif operation in ("template-start","template-complete"):
+        if not plan.get("templateProposal") or plan["author"]!=actor:
+            raise RequestError(403,"只有模板提案申请人可执行此操作。")
+        if operation=="template-start":
+            if plan["status"]=="executing":
+                return
+            if plan["status"]!="approved":
+                raise RequestError(409,"审批通过后才能开始执行。")
+            plan["status"]="executing"
+        else:
+            if plan["status"]=="completed":
+                return
+            if plan["status"]!="executing" or any(item["status"] in ("draft","voting") for item in plan["supplements"]):
+                raise RequestError(409,"当前无法结算计划。")
+            held=template_plan_held(db,family,key)
+            if held:
+                total,locked=pool_amounts(db,family)
+                add_plan_entry(db,family,key,actor,"APPLICATION_RELEASE",-held,total,locked,"计划结算 · "+plan["name"])
+            plan["status"]="completed"
+    elif operation in ("template-supplement","template-supplement-vote","template-supplement-withdraw"):
+        if not plan.get("templateProposal") or plan["status"] not in ("approved","executing"):
+            raise RequestError(409,"该计划当前不能处理追加审批。")
+        sid=checked(data,"supplement",32)
+        if not re.fullmatch(r"[a-f0-9]{32}",sid):
+            raise RequestError(400,"追加编号无效。")
+        item=next((entry for entry in plan["supplements"] if entry["id"]==sid),None)
+        if operation=="template-supplement":
+            if actor!=plan["author"]:
+                raise RequestError(403,"只有申请人可以发起追加。")
+            if item:
+                return
+            if any(entry["status"]=="voting" for entry in plan["supplements"]):
+                raise RequestError(409,"请先处理待审批的追加。")
+            amount=data.get("amount")
+            if type(amount) is not int or not 0<amount<=BUDGET_CAP:
+                raise RequestError(400,"追加金额无效。")
+            voters=[row["user"] for row in db.execute("SELECT user FROM members WHERE family=? AND user<>? ORDER BY user",(family,actor))]
+            plan["supplements"].append(dict(id=sid,amount=amount,reason=checked(data,"reason",250),author=actor,status="voting",ballot=dict(members=voters,votes={})))
+        elif not item or item["status"]!="voting":
+            raise RequestError(409,"追加审批已结束或不存在。")
+        elif operation=="template-supplement-withdraw":
+            if actor!=plan["author"]:
+                raise RequestError(403,"只有申请人可以撤回追加。")
+            item["status"]="cancelled"
+        else:
+            ballot=item["ballot"]
+            if actor not in ballot["members"] or actor in ballot["votes"]:
+                raise RequestError(403,"当前成员无法对这项追加投票。")
+            choice=data.get("yes")
+            if type(choice) is not bool:
+                raise RequestError(400,"请选择同意或反对。")
+            ballot["votes"][actor]=choice
+            needed=len(ballot["members"])//2+1
+            yes_count=sum(ballot["votes"].values())
+            no_count=len(ballot["votes"])-yes_count
+            if yes_count>=needed:
+                total,locked=pool_amounts(db,family)
+                if total-locked<item["amount"]:
+                    item["status"]="insufficient"
+                else:
+                    add_plan_entry(db,family,key,actor,"APPLICATION_LOCK",item["amount"],total,locked,"追加批准 · "+plan["name"])
+                    item["status"]="approved"
+            elif no_count>=needed:
+                item["status"]="rejected"
+            elif len(ballot["votes"])==len(ballot["members"]):
+                item["status"]="noConsensus"
     elif operation == "cancel":
         if plan["author"] != actor:
             raise RequestError(403, "只有申请人可以撤回这项计划。")
-        if plan["status"] not in ("draft", "voting", "approved", "insufficient"):
+        if plan["status"] not in ("draft", "voting", "approved", "insufficient") and not (plan.get("templateProposal") and plan["status"]=="executing"):
             raise RequestError(409, "该计划当前无法撤回。")
-        if plan["status"] == "approved":
+        if plan["status"] == "approved" or plan.get("templateProposal") and plan["status"]=="executing":
             total, locked = pool_amounts(db, family)
-            add_plan_entry(db, family, key, actor, "APPLICATION_RELEASE", -plan["amount"], total, locked,
-                           "计划撤回 · " + plan["name"])
+            held=template_plan_held(db,family,key)
+            if held:
+                add_plan_entry(db, family, key, actor, "APPLICATION_RELEASE", -held, total, locked,
+                               "计划撤回 · " + plan["name"])
+        for item in plan["supplements"]:
+            if item["status"] in ("draft","voting","insufficient"):
+                item["status"]="cancelled"
         plan["status"] = "cancelled"
     else:
         raise RequestError(400, "计划操作无效。")
@@ -666,7 +810,7 @@ class Handler(BaseHTTPRequestHandler):
                     if self.headers.get("Origin") != origin or self.headers.get_content_type() != "application/json":
                         raise RequestError(403, "请求来源无效。")
                     length = int(self.headers.get("Content-Length", "0"))
-                    is_plan = bool(re.fullmatch(r"/api/v1/families/[^/]+/plan", route.path))
+                    is_plan = bool(re.fullmatch(r"/api/v1/families/[^/]+/(?:plan|proposals)|/api/v1/template-admin", route.path))
                     if not 0 < length <= (245_760 if is_plan else 32_768):
                         raise RequestError(413, "请求内容过大。")
                     data = json.loads(self.rfile.read(length))
@@ -676,8 +820,10 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     db.execute("BEGIN")
                 result, cookie, status = self.api(db, route.path.removeprefix("/api/v1/"), data)
+                if isinstance(result, dict) and "user" in result and "families" in result:
+                    result["templateAdmin"] = result["user"]["id"] in self.server.template_admins
             self.send_json(status, result, cookie)
-        except RequestError as error:
+        except (RequestError, templates.TemplateError) as error:
             self.send_json(error.status, {"error": str(error)})
         except (ValueError, UnicodeError):
             self.send_json(400, {"error": "请求内容无效。"})
@@ -717,6 +863,13 @@ class Handler(BaseHTTPRequestHandler):
         if expected is not None and expected != actor:
             raise RequestError(409, "当前账号已变更，请刷新页面。")
         profile = {field:user[field] for field in ("id","name","photo")}
+        if route == "template-admin":
+            if actor not in self.server.template_admins:
+                raise RequestError(403,"只有配置的模板平台管理员可以管理模板。")
+            if self.command == "GET":
+                result=[templates.admin_view(db,row) for row in db.execute("SELECT * FROM approval_templates ORDER BY updated DESC")]
+                return result,None,200
+            return templates.manage(db,data),None,200
         if self.command == "GET" and route == "session":
             return session_view(db,key,profile,now), None, 200
         if self.command == "POST" and route == "switch-login":
@@ -752,11 +905,14 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO members VALUES (?,?,?)", (family, actor, "管理员"))
             db.execute("UPDATE invites SET used_by=? WHERE token=?", (actor, token_hash(code)))
             return {"family": family}, None, 200
-        match = re.fullmatch(r"families/([a-f0-9]{32})(?:/(invite|bills|remove|goal|budget|plan|calendar))?", route)
+        match = re.fullmatch(r"families/([a-f0-9]{32})(?:/(invite|bills|remove|goal|budget|plan|calendar|templates|proposals))?", route)
         if not match:
             raise RequestError(404, "接口不存在。")
         family, action = match.groups()
         role = membership(db, family, actor)
+        if action in ("templates","proposals"):
+            result=templates.family_api(db,family,actor,self.command,action,data,write_plan,read_trip_image,budget_today().isoformat())
+            return result,None,200
         if self.command == "GET" and action is None:
             return fetch_family(db, family, actor), None, 200
         if self.command == "POST" and action == "invite":
@@ -852,6 +1008,8 @@ class Handler(BaseHTTPRequestHandler):
     def write_bill(self, db, family, actor, action, data):
         target = checked(data, "id", 64)
         row = db.execute("SELECT * FROM bills WHERE family=? AND id=?", (family, target)).fetchone()
+        if row and json.loads(row["content"]).get("plan"):
+            raise RequestError(409,"关联计划的账单须通过计划退款处理。")
         version = data.get("version")
         categories = family_categories(db, family) if action == "bills" else []
         if row and row["author"] != actor:
@@ -930,6 +1088,7 @@ def main():
     parser.add_argument("--db", type=Path, default=ROOT / "data" / "family.sqlite3")
     parser.add_argument("--public-origin", default="", help="HTTPS origin served by the trusted local reverse proxy")
     parser.add_argument("--public-path", default="/", help="URL path prefix stripped by the reverse proxy")
+    parser.add_argument("--template-admin", action="append", default=[], help="Existing account ID with template platform privileges")
     args = parser.parse_args()
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", args.public_path):
         parser.error("--public-path must begin and end with a slash")
@@ -942,6 +1101,8 @@ def main():
     args.db.parent.mkdir(parents=True, exist_ok=True)
     with closing(db_open(args.db)) as db:
         db.executescript(SCHEMA)
+        db.executescript(templates.SCHEMA)
+        templates.bootstrap(db)
         upgrade_users(db)
         upgrade_member_defaults(db)
         upgrade_surplus_balances(db)
@@ -949,6 +1110,7 @@ def main():
         server.database = args.db
         server.public_origin = args.public_origin
         server.public_path = args.public_path
+        server.template_admins = set(args.template_admin)
         print(f"家有余共享账本 · http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()
