@@ -1102,10 +1102,11 @@ def main():
     with closing(db_open(args.db)) as db:
         db.executescript(SCHEMA)
         db.executescript(templates.SCHEMA)
-        templates.bootstrap(db)
         upgrade_users(db)
         upgrade_member_defaults(db)
         upgrade_surplus_balances(db)
+        with db:
+            templates.bootstrap(db)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.database = args.db
         server.public_origin = args.public_origin
