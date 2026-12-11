@@ -2,7 +2,7 @@ import {newId} from './id';
 import {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Bell,Check,ChevronDown,Menu,X} from 'lucide-react';
-import {atomic,today,type Workspace} from './domain';
+import {atomic,today,saveBill,type Workspace} from './domain';
 import {Panel,type Operate} from './panels';
 import {Analysis,Book,BudgetPage,MonthPicker,Overview,Plans,PoolPage,SettingsPage,type Open,type PanelType,type Route} from './pages';
 import {Avatar,Icon} from './ui';
@@ -10,9 +10,10 @@ import {loadStore,writeStore,type Store} from './repository';
 import {SharedApp} from './shared';
 import {Sidebar} from './navigation';
 import {GoalCard,GoalWizard} from './goals';
-import {Tour,TourLink} from './tour';
+import {Tour} from './tour';
 import {TripPreview} from './trip-preview';
 import {ApprovalThemeGallery} from './approval-theme-gallery';
+import './plan-date.css';
 import './style.css';
 import './template-platform.css';
 
@@ -52,11 +53,19 @@ function App(){
   const props={f,m,go,open};
   const monthControl=<MonthPicker m={m} onChange={setMonth}/>;
   const goalCard=!f.demo&&(f.goal||!f.bills.some(b=>!b.removed))?<GoalCard goal={f.goal} onOpen={user?.role==='管理员'?()=>setGoalOpen(true):undefined}/>:undefined;
-  const page=route==='home'?<Overview {...props} monthControl={monthControl} extra={goalCard} newLedger={newLedger===f.id}/>:route==='book'?<Book {...props} monthControl={monthControl} extra={goalCard}/>:route==='budget'?<BudgetPage {...props} monthControl={monthControl}/>:route==='pool'?<PoolPage {...props}/>:route==='plans'||route==='approval'?<Plans key={route} {...props} approval={route==='approval'} member={member}/>:route==='analysis'?<Analysis {...props} monthControl={monthControl}/>:<SettingsPage f={f} member={member} open={open} switchMember={switchMember} switchFamily={switchFamily} workspaces={store.workspaces} change={(id,role)=>change(()=>operate(next=>{if(next.members.find(m=>m.id===member)?.role!=='管理员')throw Error('需要管理员权限。');const target=next.members.find(m=>m.id===id);if(target?.active)target.role=role;},'成员角色已更新'))} accept={id=>change(()=>operate(next=>{const target=next.members.find(m=>m.id===id);if(target)target.active=true;},'邀请已接受'))}/>;
+  const page=route==='home'?<Overview {...props} monthControl={monthControl} extra={goalCard} newLedger={newLedger===f.id}/>:route==='book'?<Book {...props} monthControl={monthControl} extra={goalCard} receiptImport={{
+    member,settings:()=>go('settings'),
+    recognize:async(image,signal)=>{
+      const response=await fetch(import.meta.env.BASE_URL+'api/receipt-recognition',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image}),signal});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||typeof data?.text!=='string')throw Error(data?.error||'识别服务暂不可用。');
+      return data;
+    },update:bill=>operate(next=>saveBill(next,bill),'账单已更新'),save:bill=>{operate(next=>saveBill(next,bill),'账单已保存',bill.id);setMonth(bill.date.slice(0,7));}
+  }}/>:route==='budget'?<BudgetPage {...props} monthControl={monthControl}/>:route==='pool'?<PoolPage {...props}/>:route==='plans'||route==='approval'?<Plans key={route} {...props} approval={route==='approval'} member={member}/>:route==='analysis'?<Analysis {...props} monthControl={monthControl}/>:<SettingsPage f={f} member={member} open={open} switchMember={switchMember} switchFamily={switchFamily} workspaces={store.workspaces} change={(id,role)=>change(()=>operate(next=>{if(next.members.find(m=>m.id===member)?.role!=='管理员')throw Error('需要管理员权限。');const target=next.members.find(m=>m.id===id);if(target?.active)target.role=role;},'成员角色已更新'))} accept={id=>change(()=>operate(next=>{const target=next.members.find(m=>m.id===id);if(target)target.active=true;},'邀请已接受'))}/>;
   return <div className="shell">
     <Sidebar route={route} go={go} members={f.members} expanded={menu} close={()=>setMenu(false)} onMember={switchMember} onInvite={()=>{if(user?.role==='管理员')open('invite');else go('settings');}}/>
     <main className={'main page-'+route}>
-      <div className="utility"><div className="mobile-brand"><button className="icon-button" aria-label="展开导航" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={22}/></button><span>家有余</span></div><div className="utility-actions"><TourLink/>{f.demo&&<button className="demo-tag" onClick={()=>go('settings')} title="切换或创建家庭工作区">演示空间</button>}<button className="icon-button notification" aria-label={'家庭通知'+(due?'，'+due+' 条待办':'')} onClick={()=>open('notifications')}><Bell size={22}/>{due>0&&<i/>}</button><button className="identity-button" aria-label="切换当前成员" aria-expanded={identity} onClick={()=>setIdentity(!identity)}><Avatar member={user} size={43}/><ChevronDown size={14}/></button>{identity&&<div className="identity-menu"><span>当前操作成员</span>{f.members.filter(x=>x.active).map(x=><button key={x.id} onClick={()=>switchMember(x.id)}><Avatar member={x} size={30}/><span>{x.name}</span>{x.id===member&&<Check size={17}/>}</button>)}</div>}</div></div>
+      <div className="utility"><div className="mobile-brand"><button className="icon-button" aria-label="展开导航" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={22}/></button><span>家有余</span></div><div className="utility-actions">{f.demo&&<button className="demo-tag" onClick={()=>go('settings')} title="切换或创建家庭工作区">演示空间</button>}<button className="icon-button notification" aria-label={'家庭通知'+(due?'，'+due+' 条待办':'')} onClick={()=>open('notifications')}><Bell size={22}/>{due>0&&<i/>}</button><button className="identity-button" aria-label="切换当前成员" aria-expanded={identity} onClick={()=>setIdentity(!identity)}><Avatar member={user} size={43}/><ChevronDown size={14}/></button>{identity&&<div className="identity-menu"><span>当前操作成员</span>{f.members.filter(x=>x.active).map(x=><button key={x.id} onClick={()=>switchMember(x.id)}><Avatar member={x} size={30}/><span>{x.name}</span>{x.id===member&&<Check size={17}/>}</button>)}</div>}</div></div>
       {ready?page:<div className="loading-card" aria-busy="true" role="status">正在载入家庭工作区…</div>}
     </main>
     {panel&&<Panel key={panel.type+'-'+panel.id+'-'+panel.seq} workspace={workspace} m={m} {...panel} open={open} close={()=>setPanel(null)} operate={operate} create={create} goSettings={()=>go('settings')}/>}

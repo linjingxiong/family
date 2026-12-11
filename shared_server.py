@@ -20,6 +20,7 @@ import sqlite3
 import time
 from urllib.parse import unquote, urlsplit
 import template_platform as templates
+from receipt_recognition import MAX_BODY, ReceiptError, recognize_receipt
 
 
 ROOT = Path(__file__).resolve().parent
@@ -35,6 +36,10 @@ CATEGORIES = [
 ACCOUNTS = [{"id": "card", "name": "家庭银行卡"}, {"id": "cash", "name": "现金"}]
 SCHEMA = """
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS merchant_reviews (
+  family TEXT NOT NULL, member TEXT NOT NULL, merchant TEXT NOT NULL,
+  stars INTEGER NOT NULL, comment TEXT NOT NULL, PRIMARY KEY(family, member, merchant)
+);
 CREATE TABLE IF NOT EXISTS users (
  id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, salt BLOB NOT NULL, password BLOB NOT NULL
 );
@@ -162,6 +167,8 @@ def fetch_family(db, family, user):
     has_recorded_bill = db.execute("SELECT 1 FROM bills WHERE family=? LIMIT 1", (family,)).fetchone() is not None
     return {"id": family, "name": name, "demo": False, "members": members, "goal": dict(goal) if goal else None,
             "hasRecordedBill": has_recorded_bill,
+            "reviews": [dict(row) for row in db.execute(
+                "SELECT member,merchant,stars,comment FROM merchant_reviews WHERE family=?", (family,))],
             "categories": family_categories(db, family), "accounts": ACCOUNTS, "bills": bills,
             "plans": read_plans(db, family), "budgets": read_budgets(db, family), "ledger": read_ledger(db, family),
             "calendar": [dict(json.loads(row["content"]),version=row["version"]) for row in db.execute(
@@ -733,6 +740,34 @@ def write_budget(db, family, actor, data):
          json.dumps(snapshot) if snapshot is not None else None, (row["version"] if row else 0) + 1))
 
 
+def normalize_receipt(receipt):
+    if not isinstance(receipt, dict) or not isinstance(receipt.get("items"), list) or len(receipt["items"]) > 200:
+        raise RequestError(400, "商品明细无效或超过 200 项。")
+
+    def price(value):
+        if value is not None and (type(value) is not int or not 0 <= value <= 99_999_999_999):
+            raise RequestError(400, "请检查商品金额。")
+        return value
+
+    result = {"merchant": checked(receipt, "merchant", 120), "discount": price(receipt.get("discount")), "items": []}
+    for field in ("branch", "platform", "payment"):
+        result[field] = checked(receipt, field, 200, 0)
+    for field in ("merchantIcon", "platformIcon"):
+        if receipt.get(field):
+            result[field] = read_trip_image(receipt, field, 24000)
+    for item in receipt["items"]:
+        if not isinstance(item, dict):
+            raise RequestError(400, "请检查商品信息。")
+        clean = {"name": checked(item, "name", 200), "qty": checked(item, "qty", 32, 0),
+                 "unit": price(item.get("unit")), "subtotal": price(item.get("subtotal"))}
+        if item.get("spec"):
+            clean["spec"] = checked(item, "spec", 200)
+        if item.get("image"):
+            clean["image"] = read_trip_image(item, "image", 24000)
+        result["items"].append(clean)
+    return result
+
+
 def normalize_bill(data, user, categories):
     category, kind = data.get("category"), data.get("type")
     amount, date = data.get("amount"), checked(data, "date", 16)
@@ -757,6 +792,8 @@ def normalize_bill(data, user, categories):
               "account": account, "note": checked(data, "note", 100, 0)}
     if kind == "transfer":
         result["toAccount"] = target
+    if "receipt" in data:
+        result["receipt"] = normalize_receipt(data["receipt"])
     if data.get("attachment"):
         raise RequestError(400, "当前共享账本阶段支持文字账单。")
     return result
@@ -769,7 +806,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://upload.wikimedia.org https://thumb.wikimedia.org; "
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; "
                          "connect-src 'self' https://commons.wikimedia.org https://nominatim.openstreetmap.org; frame-src https://www.amap.com https://www.openstreetmap.org; "
                          "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         if cookie is not None:
@@ -812,6 +849,9 @@ class Handler(BaseHTTPRequestHandler):
             origin = configured_origin or "http://" + host
             if self.command == "GET" and not route.path.startswith("/api/"):
                 return self.static(route)
+            receipt_route = re.fullmatch(r"/api/v1/families/([a-f0-9]{32})/receipt-recognition", route.path)
+            if receipt_route and self.command == "POST":
+                return self.recognize_family_receipt(receipt_route[1], origin)
             with closing(db_open(self.server.database)) as db, db:
                 data = {}
                 if self.command == "POST":
@@ -819,7 +859,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise RequestError(403, "请求来源无效。")
                     length = int(self.headers.get("Content-Length", "0"))
                     is_plan = bool(re.fullmatch(r"/api/v1/families/[^/]+/(?:plan|proposals)|/api/v1/template-admin", route.path))
-                    if not 0 < length <= (245_760 if is_plan else 32_768):
+                    is_bill = bool(re.fullmatch(r"/api/v1/families/[a-f0-9]{32}/bills", route.path))
+                    if not 0 < length <= (524_288 if is_bill else 245_760 if is_plan else 32_768):
                         raise RequestError(413, "请求内容过大。")
                     data = json.loads(self.rfile.read(length))
                     if not isinstance(data, dict):
@@ -834,13 +875,31 @@ class Handler(BaseHTTPRequestHandler):
                         result["previewAccounts"] = [dict(row) for row in db.execute("SELECT id,name FROM users ORDER BY id")
                                                      if row["id"] in self.server.preview_accounts]
             self.send_json(status, result, cookie)
-        except (RequestError, templates.TemplateError) as error:
+        except (RequestError, templates.TemplateError, ReceiptError) as error:
             self.send_json(error.status, {"error": str(error)})
         except (ValueError, UnicodeError):
             self.send_json(400, {"error": "请求内容无效。"})
         except sqlite3.Error as error:
             self.log_error("Database operation failed: %s", error.__class__.__name__)
             self.send_json(503, {"error": "本地数据库暂时无法处理请求，请重试。"})
+
+    def recognize_family_receipt(self, family, origin):
+        if self.headers.get("Origin") != origin or self.headers.get_content_type() != "application/json":
+            raise RequestError(403, "请求来源无效。")
+        with closing(db_open(self.server.database)) as db:
+            session = db.execute("SELECT owner FROM sessions WHERE token=? AND expires>?",
+                                 (self.session_token(), int(time.time()))).fetchone()
+            if session is None:
+                raise RequestError(401, "请先登录。")
+            expected = self.headers.get("X-Account-Id")
+            if expected is not None and expected != session["owner"]:
+                raise RequestError(409, "当前账号已变更，请刷新页面。")
+            membership(db, family, session["owner"])
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_BODY:
+            raise RequestError(413, "请求内容过大。")
+        data = json.loads(self.rfile.read(length))
+        self.send_json(200, recognize_receipt(data, self.server.receipt_loopback))
 
     def static(self, route):
         public = bool(self.server.public_origin)
@@ -936,7 +995,7 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO members VALUES (?,?,?)", (family, actor, "管理员"))
             db.execute("UPDATE invites SET used_by=? WHERE token=?", (actor, token_hash(code)))
             return {"family": family}, None, 200
-        match = re.fullmatch(r"families/([a-f0-9]{32})(?:/(invite|bills|remove|goal|budget|plan|calendar|templates|proposals))?", route)
+        match = re.fullmatch(r"families/([a-f0-9]{32})(?:/(invite|bills|reviews|remove|goal|budget|plan|calendar|templates|proposals))?", route)
         if not match:
             raise RequestError(404, "接口不存在。")
         family, action = match.groups()
@@ -945,6 +1004,17 @@ class Handler(BaseHTTPRequestHandler):
             result=templates.family_api(db,family,actor,self.command,action,data,write_plan,read_trip_image,budget_today().isoformat())
             return result,None,200
         if self.command == "GET" and action is None:
+            return fetch_family(db, family, actor), None, 200
+        if self.command == "POST" and action == "reviews":
+            row = db.execute("SELECT content FROM bills WHERE family=? AND id=? AND removed=0",
+                             (family, checked(data, "id", 64))).fetchone()
+            merchant = json.loads(row["content"]).get("receipt", {}).get("merchant") if row else None
+            stars = data.get("stars")
+            if not merchant or type(stars) is not int or not 1 <= stars <= 5:
+                raise RequestError(400, "请检查商家和评分。")
+            db.execute("""INSERT INTO merchant_reviews VALUES (?,?,?,?,?)
+                        ON CONFLICT(family,member,merchant) DO UPDATE SET stars=excluded.stars,comment=excluded.comment""",
+                       (family, actor, merchant, stars, checked(data, "comment", 200, 0)))
             return fetch_family(db, family, actor), None, 200
         if self.command == "POST" and action == "invite":
             if role != "管理员":
@@ -1121,7 +1191,10 @@ def main():
     parser.add_argument("--public-path", default="/", help="URL path prefix stripped by the reverse proxy")
     parser.add_argument("--template-admin", action="append", default=[], help="Existing account ID with template platform privileges")
     parser.add_argument("--template-preview-login", action="store_true", help="Allow passwordless login to the two disposable template preview accounts")
+    parser.add_argument("--receipt-loopback", action="store_true", help="Use the local receipt test API when no provider key is configured")
     args = parser.parse_args()
+    if args.receipt_loopback and args.public_origin:
+        parser.error("--receipt-loopback is only available for local testing")
     if not re.fullmatch(r"/(?:[a-zA-Z0-9_-]+/)*", args.public_path):
         parser.error("--public-path must begin and end with a slash")
     origin = urlsplit(args.public_origin)
@@ -1143,6 +1216,7 @@ def main():
             templates.bootstrap(db)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.database = args.db
+        server.receipt_loopback = args.receipt_loopback
         server.public_origin = args.public_origin
         server.public_path = args.public_path
         server.template_admins = set(args.template_admin)

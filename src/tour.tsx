@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowRight,ChevronLeft,Play,RotateCcw,X} from 'lucide-react';
+import {ArrowRight,ChevronLeft,RotateCcw,X} from 'lucide-react';
 import {newFamily,pool,saveBill,savePlan,setBudget,settleBudget,today,vote,yuan,type Bill,type LedgerGoal} from './domain';
 import {GoalCard,GoalWizard} from './goals';
 import {Sidebar} from './navigation';
@@ -123,8 +123,4 @@ export function Tour(){
       {approval&&<Panel workspace={{family:f,member:actor}} m={example.month} type="plan-detail" id={example.planId} open={ignore} operate={ignore} create={ignore} goSettings={ignore} close={exit} previewReceipt={receipt}/>}
     </TourDialog.Provider>}
   </div>;
-}
-
-export function TourLink(){
-  return <a className="button outline tour-link" href="?workspace=tour"><Play size={15}/>流程演示</a>;
 }

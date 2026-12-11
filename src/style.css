@@ -677,7 +677,6 @@ tr:last-child td { border-bottom: 0; }
 .quick-details-toggle span:last-child { color: var(--purple-dark); }
 .quick-details-fields:not([hidden]) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; padding: 1px 12px 12px; }
 .quick-details-fields input,.quick-details-fields select { width: 100%; min-width: 0; }
-.tour-link { min-height: 35px; font-size: 13px; color: var(--purple-dark); }
 .tour-shell .main { padding-top: 24px; }
 .tour-shell .page-head { padding: 0; min-height: 0; }
 .tour-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px; margin-bottom: 18px; border: 1px solid #e6daf8; border-radius: 16px; background: #f1e9fd; }
@@ -697,7 +696,6 @@ tr:last-child td { border-bottom: 0; }
 .tour-family-card { display: flex; align-items: center; gap: 10px; }
 .tour-family-card h2 { font-size: 18px; }
 @media (min-width: 1181px) {
-  .main:not(.shared-page):has(.utility .tour-link) .page-head { padding-right: 300px; }
 }
 @media (max-width: 740px) {
   .tour-shell .main { padding-top: 12px; }
@@ -710,8 +708,6 @@ tr:last-child td { border-bottom: 0; }
   .ledger-welcome p { font-size: 13px; }
 }
 @media (max-width: 379px) {
-  .tour-link { padding-inline: 7px; }
-  .tour-link svg { display: none; }
   .tour-actions { gap: 6px; }
   .tour-actions .button { padding-inline: 8px; }
 }
@@ -944,26 +940,6 @@ tr:last-child td { border-bottom: 0; }
   .budget-category-trigger,.budget-category-option { gap: 4px; padding-inline: 5px; font-size: 13px; }
 }
 
-.plan-date-range { min-width: 0; display: grid; align-content: start; gap: 4px; }
-.plan-date-range>label { font-size: 13px; font-weight: 630; color: #40384d; }
-.plan-date-trigger { width: 100%; min-height: 41px; padding: 0 9px; display: flex; align-items: center; justify-content: flex-start; gap: 7px; text-align: left; border: 1px solid var(--line-strong); border-radius: 9px; background: white; }
-.plan-date-trigger svg { flex: none; color: var(--purple-dark); }
-.plan-date-trigger span { flex: 1; min-width: 0; }
-.plan-date-trigger[aria-expanded="true"] { border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple); }
-.plan-date-panel { padding: 10px; background: white; border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 9px 26px #2d1a5025; color: var(--ink); }
-.plan-date-panel[data-floating="true"] { position: fixed; inset: auto; width: 304px; margin: 0; }
-.plan-date-range:has(.plan-date-panel:not([data-floating])) { grid-column: 1 / -1; }
-.plan-date-endpoints { display: flex; justify-content: space-between; gap: 6px; padding: 7px 9px; margin-bottom: 5px; border-radius: 8px; background: #f3edfb; font-size: 12px; }
-.plan-date-endpoints strong { color: var(--purple-dark); }
-.plan-day-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px 0; text-align: center; }
-.plan-weekday { display: grid; place-items: center; min-height: 24px; color: var(--muted); font-size: 12px; }
-.plan-day-grid button { min-height: 30px; border-radius: 7px; font-size: 13px; }
-.plan-day-grid button:hover { background: #f3edfb; }
-.plan-day-grid button.range-inside { background: #eae0fb; border-radius: 0; color: var(--purple-dark); }
-.plan-day-grid button.range-endpoint { background: var(--purple); color: white; }
-.plan-day-grid button[aria-current="date"]:not(.range-endpoint) { outline: 1px solid #d4c5f2; outline-offset: -2px; }
-.plan-date-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.plan-date-actions .button { min-height: 34px; padding-inline: 10px; }
 .plan-cost-fields { min-width: 0; display: grid; gap: 7px; }
 .plan-cost-fields h3 { margin: 0; font-size: 14px; }
 .plan-cost-grid { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr) 31px; gap: 8px; align-items: center; }
@@ -1450,3 +1426,69 @@ tr:last-child td { border-bottom: 0; }
 .trip-highlight-edit-actions { display:flex; gap:2px; }
 .trip-highlight-edit-actions .icon-button { width:26px; height:28px; }
 .travel-unread { color:#6534ba; background:#ead9fb; border-radius:8px; padding:2px 5px; margin-left:4px; font-size:10px; }
+
+/* Shared styling for the eight household modules. */
+:is(.page-home,.page-book,.page-budget,.page-pool,.page-plans,.page-approval,.page-analysis,.page-settings) {
+  --round: 16px;
+  --line: #eee9f5;
+  background: linear-gradient(155deg,#f8f6fc,#faf9fc 56%);
+}
+:is(.page-home,.page-book,.page-budget,.page-pool,.page-plans,.page-approval,.page-analysis,.page-settings) .card {
+  border-color: var(--line);
+  box-shadow: 0 2px 9px #30204d08;
+}
+:is(.page-home,.page-book,.page-budget,.page-pool,.page-plans,.page-approval,.page-analysis,.page-settings) .page-head h1 {
+  color: #201832;
+  letter-spacing: -.025em;
+}
+.sidebar nav a[aria-current="page"], .settings-nav[aria-current="page"] {
+  background: linear-gradient(90deg,#eee3ff,#f1ebfb);
+}
+:is(.dash-top,.budget-overview,.plan-overview,.approval-overview) {
+  grid-template-columns: minmax(0,1.08fr) minmax(0,1fr);
+}
+.dash-details .dashboard-recent { order: -1; }
+.plan-overview,.approval-overview { margin-bottom: 16px; }
+.approval-overview .hero-money small { font-size: 17px; }
+.approval-overview .reserve-hero p { position: relative; color: #faf4ff; }
+.approval-participation .budget-ring-content,.plan-overview .budget-ring-content { justify-content: flex-start; }
+.approval-queue-row { border-top: 1px solid var(--line); }
+.approval-queue-votes { display: block; padding: 0 0 10px; color: var(--purple-dark); font-size: 12px; }
+.page-book .group-date { background: #f5f0fc; border-radius: 8px; padding-inline: 12px; }
+.page-book .bill-row { padding-inline: 12px; }
+.page-book .finance-metrics .card,.page-analysis .finance-metrics .card { min-height: 86px; }
+.page-analysis .analysis-trend { margin-bottom: 16px; }
+.page-pool .pool-balance { max-width: 960px; }
+.page-pool .pool-details .card,.page-budget .budget-details .card { align-self: stretch; }
+.page-settings .family-banner {
+  background: radial-gradient(ellipse at 84% 135%,#dac7fa 0 35%,transparent 36%),linear-gradient(110deg,#f1e8ff,#f8f4ff);
+}
+body:has(.page-approval) .drawer.approval-modal {
+  --dialog-height: calc(100dvh - 32px);
+  inset: 16px 16px 16px auto;
+  margin: 0;
+  width: min(430px,calc(100vw - 32px));
+  height: var(--dialog-height);
+  border-radius: 18px;
+}
+body:has(.page-approval) .drawer.approval-modal .drawer-wrap { height: 100%; }
+body:has(.page-approval) .drawer.approval-modal::backdrop { background: #30253d42; backdrop-filter: none; }
+@media (max-width: 760px) {
+  :is(.dash-top,.budget-overview,.plan-overview,.approval-overview) { grid-template-columns: minmax(0,1fr); }
+}
+.page-analysis .member-spend-row { display: grid; grid-template-columns: auto minmax(18px,1fr) auto; align-items: center; gap: 12px; }
+.page-analysis .member-spend-row strong { grid-column: 3; text-align: right; white-space: nowrap; }
+.page-pool .pool-details .budget-ring-content { padding-block: 8px; }
+@media (min-width: 1050px) {
+  .page-plans .plan-grid-list .plan-card {
+    display: grid;
+    grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) auto;
+    column-gap: 16px;
+    align-items: center;
+  }
+  .page-plans .plan-card-top { grid-column: 1; grid-row: 1 / span 2; }
+  .page-plans .plan-card-values { grid-column: 2; grid-row: 1; }
+  .page-plans .plan-card-end { grid-column: 3; grid-row: 1 / span 2; }
+  .page-plans .plan-card > p { grid-column: 1; grid-row: 3; }
+  .page-plans .plan-card :is(.approval-meter,.plan-card > .detail-line) { grid-column: 2; grid-row: 2; }
+}

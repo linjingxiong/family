@@ -1,0 +1,406 @@
+{
+  "navigation": {
+    "home": {
+      "label": "首页",
+      "file": "navigation/home.png"
+    },
+    "ledger": {
+      "label": "账本",
+      "file": "navigation/ledger.png"
+    },
+    "account": {
+      "label": "账户",
+      "file": "navigation/account.png"
+    },
+    "budget": {
+      "label": "预算",
+      "file": "navigation/budget.png"
+    },
+    "analytics": {
+      "label": "分析",
+      "file": "navigation/analytics.png"
+    },
+    "goal": {
+      "label": "目标",
+      "file": "navigation/goal.png"
+    },
+    "plan": {
+      "label": "计划",
+      "file": "navigation/plan.png"
+    },
+    "activity": {
+      "label": "活动",
+      "file": "navigation/activity.png"
+    },
+    "calendar": {
+      "label": "日历",
+      "file": "navigation/calendar.png"
+    },
+    "memories": {
+      "label": "回忆",
+      "file": "navigation/memories.png"
+    },
+    "members": {
+      "label": "成员",
+      "file": "navigation/members.png"
+    },
+    "settings": {
+      "label": "设置",
+      "file": "navigation/settings.png"
+    }
+  },
+  "finance": {
+    "add-entry": {
+      "label": "记一笔",
+      "file": "finance/add-entry.png"
+    },
+    "scan-bill": {
+      "label": "识别账单",
+      "file": "finance/scan-bill.png"
+    },
+    "bill": {
+      "label": "账单",
+      "file": "finance/bill.png"
+    },
+    "review": {
+      "label": "审核",
+      "file": "finance/review.png"
+    },
+    "wallet": {
+      "label": "收支",
+      "file": "finance/wallet.png"
+    },
+    "income": {
+      "label": "收入",
+      "file": "finance/income.png"
+    },
+    "expense": {
+      "label": "支出",
+      "file": "finance/expense.png"
+    },
+    "transfer": {
+      "label": "转账",
+      "file": "finance/transfer.png"
+    },
+    "balance": {
+      "label": "余额",
+      "file": "finance/balance.png"
+    },
+    "bank-card": {
+      "label": "银行卡",
+      "file": "finance/bank-card.png"
+    },
+    "wechat": {
+      "label": "微信",
+      "file": "finance/wechat.png"
+    },
+    "alipay": {
+      "label": "支付宝",
+      "file": "finance/alipay.png"
+    },
+    "cash": {
+      "label": "现金",
+      "file": "finance/cash.png"
+    }
+  },
+  "categories": {
+    "dining": {
+      "label": "餐饮",
+      "file": "categories/dining.png"
+    },
+    "shopping": {
+      "label": "购物",
+      "file": "categories/shopping.png"
+    },
+    "daily": {
+      "label": "日用",
+      "file": "categories/daily.png"
+    },
+    "transport": {
+      "label": "交通",
+      "file": "categories/transport.png"
+    },
+    "entertainment": {
+      "label": "娱乐",
+      "file": "categories/entertainment.png"
+    },
+    "gaming": {
+      "label": "游戏",
+      "file": "categories/gaming.png"
+    },
+    "travel": {
+      "label": "旅行",
+      "file": "categories/travel.png"
+    },
+    "health": {
+      "label": "健康",
+      "file": "categories/health.png"
+    },
+    "education": {
+      "label": "教育",
+      "file": "categories/education.png"
+    },
+    "home-goods": {
+      "label": "家居",
+      "file": "categories/home-goods.png"
+    },
+    "clothing": {
+      "label": "服饰",
+      "file": "categories/clothing.png"
+    },
+    "pets": {
+      "label": "宠物",
+      "file": "categories/pets.png"
+    },
+    "other": {
+      "label": "其他",
+      "file": "categories/other.png"
+    }
+  },
+  "collaboration": {
+    "create-activity": {
+      "label": "创建活动",
+      "file": "collaboration/create-activity.png"
+    },
+    "invite": {
+      "label": "邀请",
+      "file": "collaboration/invite.png"
+    },
+    "participation": {
+      "label": "参与确认",
+      "file": "collaboration/participation.png"
+    },
+    "poll": {
+      "label": "投票",
+      "file": "collaboration/poll.png"
+    },
+    "task": {
+      "label": "任务",
+      "file": "collaboration/task.png"
+    },
+    "checklist": {
+      "label": "清单",
+      "file": "collaboration/checklist.png"
+    },
+    "itinerary": {
+      "label": "行程",
+      "file": "collaboration/itinerary.png"
+    },
+    "split": {
+      "label": "分摊",
+      "file": "collaboration/split.png"
+    },
+    "group-meal": {
+      "label": "聚餐",
+      "file": "collaboration/group-meal.png"
+    },
+    "movie": {
+      "label": "观影",
+      "file": "collaboration/movie.png"
+    },
+    "camping": {
+      "label": "露营",
+      "file": "collaboration/camping.png"
+    },
+    "sports": {
+      "label": "运动",
+      "file": "collaboration/sports.png"
+    },
+    "outing": {
+      "label": "出行",
+      "file": "collaboration/outing.png"
+    }
+  },
+  "planning": {
+    "proposal": {
+      "label": "提案",
+      "file": "planning/proposal.png"
+    },
+    "approval": {
+      "label": "审批",
+      "file": "planning/approval.png"
+    },
+    "agree": {
+      "label": "同意",
+      "file": "planning/agree.png"
+    },
+    "disagree": {
+      "label": "拒绝",
+      "file": "planning/disagree.png"
+    },
+    "revise": {
+      "label": "修改",
+      "file": "planning/revise.png"
+    },
+    "compare": {
+      "label": "方案对比",
+      "file": "planning/compare.png"
+    },
+    "budget-request": {
+      "label": "预算申请",
+      "file": "planning/budget-request.png"
+    },
+    "purchase-plan": {
+      "label": "采购计划",
+      "file": "planning/purchase-plan.png"
+    },
+    "furnishing-plan": {
+      "label": "家居计划",
+      "file": "planning/furnishing-plan.png"
+    },
+    "equipment": {
+      "label": "设备购置",
+      "file": "planning/equipment.png"
+    },
+    "travel-plan": {
+      "label": "旅行计划",
+      "file": "planning/travel-plan.png"
+    },
+    "goal-plan": {
+      "label": "目标计划",
+      "file": "planning/goal-plan.png"
+    },
+    "approval-history": {
+      "label": "审批记录",
+      "file": "planning/approval-history.png"
+    }
+  },
+  "tools": {
+    "notification": {
+      "label": "通知",
+      "file": "tools/notification.png"
+    },
+    "discussion": {
+      "label": "讨论",
+      "file": "tools/discussion.png"
+    },
+    "announcement": {
+      "label": "公告",
+      "file": "tools/announcement.png"
+    },
+    "upload": {
+      "label": "上传",
+      "file": "tools/upload.png"
+    },
+    "download": {
+      "label": "下载",
+      "file": "tools/download.png"
+    },
+    "link": {
+      "label": "链接",
+      "file": "tools/link.png"
+    },
+    "filter": {
+      "label": "筛选",
+      "file": "tools/filter.png"
+    },
+    "search": {
+      "label": "搜索",
+      "file": "tools/search.png"
+    },
+    "sort": {
+      "label": "排序",
+      "file": "tools/sort.png"
+    },
+    "grid": {
+      "label": "视图",
+      "file": "tools/grid.png"
+    },
+    "list": {
+      "label": "列表",
+      "file": "tools/list.png"
+    },
+    "refresh": {
+      "label": "刷新",
+      "file": "tools/refresh.png"
+    },
+    "help": {
+      "label": "帮助",
+      "file": "tools/help.png"
+    }
+  },
+  "status": {
+    "approved": {
+      "label": "已通过",
+      "file": "status/approved.png"
+    },
+    "pending": {
+      "label": "待审核",
+      "file": "status/pending.png"
+    },
+    "in-progress": {
+      "label": "进行中",
+      "file": "status/in-progress.png"
+    },
+    "rejected": {
+      "label": "已拒绝",
+      "file": "status/rejected.png"
+    },
+    "completed": {
+      "label": "已完成",
+      "file": "status/completed.png"
+    },
+    "favorite": {
+      "label": "收藏",
+      "file": "status/favorite.png"
+    },
+    "unfavorite": {
+      "label": "未收藏",
+      "file": "status/unfavorite.png"
+    },
+    "pin": {
+      "label": "置顶",
+      "file": "status/pin.png"
+    },
+    "private": {
+      "label": "私密",
+      "file": "status/private.png"
+    },
+    "permission": {
+      "label": "权限",
+      "file": "status/permission.png"
+    },
+    "edit": {
+      "label": "编辑",
+      "file": "status/edit.png"
+    },
+    "delete": {
+      "label": "删除",
+      "file": "status/delete.png"
+    }
+  },
+  "identity": {
+    "brand": {
+      "label": "家有余",
+      "file": "identity/brand.png"
+    },
+    "navigation": {
+      "label": "导航 / 主功能",
+      "file": "identity/navigation.png"
+    },
+    "finance": {
+      "label": "账务相关",
+      "file": "identity/finance.png"
+    },
+    "categories": {
+      "label": "消费分类",
+      "file": "identity/categories.png"
+    },
+    "collaboration": {
+      "label": "生活协作",
+      "file": "identity/collaboration.png"
+    },
+    "planning": {
+      "label": "计划与审批",
+      "file": "identity/planning.png"
+    },
+    "tools": {
+      "label": "信息与工具",
+      "file": "identity/tools.png"
+    },
+    "status": {
+      "label": "状态 / 其他",
+      "file": "identity/status.png"
+    }
+  }
+}

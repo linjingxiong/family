@@ -15,12 +15,13 @@ export function planDateLabel(plan:Pick<Plan,'date'|'endDate'>,full=false){
 }
 
 type DateSelection={start:string;end:string};
-export function PlanDateRange({today,startDate='',endDate=startDate,label='计划日期',single=false,allowSingle=false,value,onChange}:{today:string;startDate?:string;endDate?:string;label?:string;single?:boolean;allowSingle?:boolean;value?:DateSelection;onChange?:(selection:DateSelection)=>void}){
+export function PlanDateRange({today,startDate='',endDate=startDate,label='计划日期',single=false,allowSingle=false,inline=false,value,onChange}:{today:string;startDate?:string;endDate?:string;label?:string;single?:boolean;allowSingle?:boolean;inline?:boolean;value?:DateSelection;onChange?:(selection:DateSelection)=>void}){
   const [stored,setRange]=useState({start:startDate,end:endDate});
   const range=value??stored;
   const [pending,setPending]=useState(range);
   const [month,setMonth]=useState((startDate||today).slice(0,7));
-  const [open,setOpen]=useState(false);
+  const [expanded,setOpen]=useState(false);
+  const open=inline||expanded;
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
   const panel=useRef<HTMLDivElement>(null);
@@ -32,7 +33,7 @@ export function PlanDateRange({today,startDate='',endDate=startDate,label='计�
   const caption=single||allowSingle?'选择日期':label==='计划日期'?'选择出发和返回日期':'选择起止日期';
 
   useLayoutEffect(()=>{
-    if(!open)return;
+    if(!open||inline)return;
     const popover=panel.current;
     if(!popover)return;
     function position(){
@@ -67,14 +68,14 @@ export function PlanDateRange({today,startDate='',endDate=startDate,label='计�
       document.removeEventListener('scroll',position,true);
       if(popover.matches(':popover-open'))popover.hidePopover();
     };
-  },[month,open,Boolean(value)]);
+  },[month,open,inline,Boolean(value)]);
 
   useEffect(()=>{
-    if(!open)return;
+    if(!open||inline)return;
     function outside(event:PointerEvent){if(!root.current?.contains(event.target as Node))setOpen(false);}
     document.addEventListener('pointerdown',outside);
     return ()=>document.removeEventListener('pointerdown',outside);
-  },[open]);
+  },[open,inline]);
 
   function dismiss(){setOpen(false);trigger.current?.focus();}
   function pick(value:string){
@@ -90,14 +91,14 @@ export function PlanDateRange({today,startDate='',endDate=startDate,label='计�
   }
 
   return <div className="plan-date-range" ref={root} onKeyDown={event=>{
-    if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();dismiss();}
+    if(event.key==='Escape'&&open&&!inline){event.preventDefault();event.stopPropagation();dismiss();}
   }}>
-    <label htmlFor={panelId+'-trigger'}>{label}</label>
+    {!inline&&<label htmlFor={panelId+'-trigger'}>{label}</label>}
     {!onChange&&<><input type="hidden" name="date" value={range.start}/><input type="hidden" name="endDate" value={range.end}/></>}
-    <button className="plan-date-trigger" type="button" id={panelId+'-trigger'} ref={trigger} aria-expanded={open} aria-controls={open?panelId:undefined} onClick={()=>{
+    {!inline&&<button className="plan-date-trigger" type="button" id={panelId+'-trigger'} ref={trigger} aria-expanded={open} aria-controls={open?panelId:undefined} onClick={()=>{
       if(open){dismiss();return;}
       setPending(range);setMonth((range.start||today).slice(0,7));setOpen(true);
-    }}><CalendarDays size={18} aria-hidden="true"/><span>{range.start?planDateLabel({date:range.start,endDate:range.end}):caption}</span><ChevronDown size={15} aria-hidden="true"/></button>
+    }}><CalendarDays size={18} aria-hidden="true"/><span>{range.start?planDateLabel({date:range.start,endDate:range.end}):caption}</span><ChevronDown size={15} aria-hidden="true"/></button>}
     {open&&<div className="plan-date-panel" id={panelId} ref={panel} role="group" aria-label={caption}>
       {!single&&<div className="plan-date-endpoints" aria-live="polite"><span>{allowSingle||label==='计划日期'?'出发':'开始'} <strong>{pending.start?shortDate(pending.start):'待选择'}</strong></span><span>{allowSingle||label==='计划日期'?'返回':'结束'} <strong>{pending.end?shortDate(pending.end):allowSingle&&pending.start?'当天往返':'待选择'}</strong></span></div>}
       <header className="month-panel-head"><button type="button" aria-label="日历上个月" onClick={()=>step(-1)}><ChevronLeft size={18}/></button><strong aria-live="polite">{monthLabel(month)}</strong><button type="button" aria-label="日历下个月" onClick={()=>step(1)}><ChevronRight size={18}/></button></header>

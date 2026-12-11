@@ -1,8 +1,10 @@
+import {ReceiptDetails} from './receipt-details';
 import {newId} from './id';
 import {cloneElement,useId,useRef,useState,type ReactElement,type ReactNode,type FormEvent} from 'react';
 import {ArrowRight,BedDouble,CarFront,Check,ChevronDown,FileDown,MessageCircle,Plus,Trash2,Utensils,X} from 'lucide-react';
 import {actual,approvedAmount,billLabels,budgetRows,categoryName,cents,memberName,money,monthEnd,newFamily,planBills,planHeld,planPayment,pool,removeBill,saveBill,savePlan,setBudget,moveBudget,settleBudget,statusLabels,submitSupplement,supplementPlan,summation,threshold,today,transition,unfinishedSupplement,vote,withdrawSupplement,type Attachment,type Bill,type BillType,type Category,type Budget,type Family,type Plan,type PlanTrip,type Workspace} from './domain';
 import {Amount,Avatar,Badge,CategoryArtwork,Drawer,Empty,IconTile,Meta,PlanPhoto,monthLabel,shortDate,type DialogPresentation} from './ui';
+import type {ReceiptDefaults} from './receipt-import';
 import type {Open,PanelType} from './pages';
 import {planDateLabel,PlanCostFields,PlanDateRange,readPlanDetails} from './plan-fields';
 import {resizeCover,TripApprovalCover,TripFields,TripHighlights} from './trip-cover';
@@ -47,26 +49,27 @@ function FormPanel({title,onClose,children,submit,buttons,presentation,kicker,pr
   </Drawer>;
 }
 const submitButton=(text:string,value:string,primary=true)=><button form="panel-form" type="submit" className={'button '+(primary?'primary':'outline')} value={value}>{text}</button>;
-export function BillForm({f,b,member,p,refund,onClose,save,goSettings,shared=false,example}:{f:Family;b?:Bill;member:string;p?:Plan;refund?:boolean;onClose:()=>void;save:(b:Bill)=>void|Promise<void>;goSettings:()=>void;shared?:boolean;example?:Bill}){
+export function BillForm({f,b,member,p,refund,onClose,save,goSettings,shared=false,example,imported}:{f:Family;b?:Bill;member:string;p?:Plan;refund?:boolean;onClose:()=>void;save:(b:Bill)=>void|Promise<void>;goSettings:()=>void;shared?:boolean;example?:Bill;imported?:ReceiptDefaults}){
   const [billId]=useState(()=>b?.id??newId());
-  const [type,setType]=useState<BillType>(p?refund?'refund':'expense':b?.type??'expense');
+  const [type,setType]=useState<BillType|''>(p?refund?'refund':'expense':b?.type??(imported?imported.type??'':'expense'));
   const [details,setDetails]=useState(false);
-  const [account,setAccount]=useState(b?.account??example?.account??f.accounts[0]?.id??'');
-  const [day,setDay]=useState(b?.date.slice(0,10)??example?.date.slice(0,10)??today(f));
-  const compact=shared&&!b&&!p;
+  const [account,setAccount]=useState(b?.account??example?.account??(imported?imported.account??'':f.accounts[0]?.id??''));
+  const [day,setDay]=useState(b?.date.slice(0,10)??example?.date.slice(0,10)??(imported?imported.date?.slice(0,10)??'':today(f)));
+  const compact=shared&&!b&&!p&&!imported;
   const detailsOpen=details||!day;
   if(!f.accounts.length)return <Drawer title="快速记账" onClose={onClose}><Empty title="先添加支付账户" detail="记账需要一个明确的收付款账户。"><Action onClick={goSettings}>前往设置</Action></Empty></Drawer>;
-  const initialAmount=(b??example)?.amount;
+  const initialAmount=(b??example??imported)?.amount;
   const amountField=<Field label="金额（元）" wide={compact}><input className={compact?'quick-amount':undefined} name="amount" inputMode="decimal" placeholder="0.00" defaultValue={initialAmount===undefined?undefined:(initialAmount/100).toFixed(2)} required autoFocus={!example}/></Field>;
-  const typeField=!p&&<Field label="交易类型" wide={!compact}><select value={type} onChange={e=>{const next=e.target.value as BillType;setType(next);if(next==='transfer')setDetails(true);}}>{Object.entries(billLabels).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></Field>;
-  const categoryField=!p&&['expense','refund'].includes(type)&&<Field label="分类"><select name="category" defaultValue={b?.category??example?.category??''} required><option value="">请选择分类</option>{options(f.categories)}</select></Field>;
-  const accountField=<Field label={type==='transfer'?'转出账户':type==='income'?'收款账户':'支付账户'}><select name="account" value={account} onChange={e=>setAccount(e.target.value)} required>{options(f.accounts)}</select></Field>;
+  const typeField=!p&&<Field label="交易类型" wide={!compact}><select value={type} required onChange={e=>{const next=e.target.value as BillType;setType(next);if(next==='transfer')setDetails(true);}}>{imported&&!type&&<option value="">请选择类型</option>}{Object.entries(billLabels).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select></Field>;
+  const categoryField=!p&&['expense','refund'].includes(type)&&<Field label="分类"><select name="category" defaultValue={b?.category??example?.category??imported?.category??''} required><option value="">请选择分类</option>{options(f.categories)}</select></Field>;
+  const accountField=<Field label={type==='transfer'?'转出账户':type==='income'?'收款账户':'支付账户'}><select name="account" value={account} onChange={e=>setAccount(e.target.value)} required>{imported&&<option value="">请选择账户</option>}{options(f.accounts)}</select></Field>;
   const dateField=<Field label="日期"><input type="date" name="date" value={day} onChange={e=>setDay(e.target.value)} required/></Field>;
-  const timeField=<Field label="时间"><input type="time" name="time" defaultValue={b?.date.slice(11,16)}/></Field>;
-  const noteField=<Field label="备注" wide><input name="note" maxLength={100} defaultValue={b?.note??example?.note} placeholder="这笔款项的用途"/></Field>;
-  return <FormPanel title={p?(refund?'记录计划退款':'记录计划消费'):b?'编辑账单':'快速记账'} presentation={compact?'quick-bill':undefined} preview={Boolean(example)} onClose={onClose} submit={async data=>{
+  const timeField=<Field label="时间"><input type="time" name="time" defaultValue={b?.date.slice(11,16)??imported?.date?.slice(11,16)}/></Field>;
+  const noteField=<Field label="备注" wide><input name="note" maxLength={100} defaultValue={b?.note??example?.note??imported?.note} placeholder="这笔款项的用途"/></Field>;
+  return <FormPanel title={p?(refund?'记录计划退款':'记录计划消费'):b?'编辑账单':imported?'确认账单入账':'快速记账'} presentation={compact?'quick-bill':undefined} preview={Boolean(example)} onClose={onClose} submit={async data=>{
+    if(!type)throw Error('请选择交易类型。');
     const day=get(data,'date'),time=get(data,'time');
-    const item:Bill={id:billId, type,amount:cents(data.get('amount')),date:day+(time?'T'+time:''),category:p?.category??(type==='income'?'income':type==='transfer'?'transfer':get(data,'category')),member:get(data,'member'),account:get(data,'account'),toAccount:type==='transfer'?get(data,'to'):undefined,note:get(data,'note'),attachment:await attachment(data,b?.attachment),refundOf:refund?get(data,'refundOf'):undefined};
+    const item:Bill={id:billId,receipt:b?.receipt, type,amount:cents(data.get('amount')),date:day+(time?'T'+time:''),category:p?.category??(type==='income'?'income':type==='transfer'?'transfer':get(data,'category')),member:get(data,'member'),account:get(data,'account'),toAccount:type==='transfer'?get(data,'to'):undefined,note:get(data,'note'),attachment:await attachment(data,b?.attachment),refundOf:refund?get(data,'refundOf'):undefined};
     await save(item);
   }}>
     {p&&<Note>{p.name} · {refund?'请选择原支出后填写退款金额。':'剩余批准额度 '+money(planHeld(f,p.id))+'。超出额度需先通过追加审批。'}</Note>}
@@ -398,7 +401,9 @@ export function Panel({workspace,m,type,id,open,close,operate,create,goSettings,
   const run=(fn:(f:Family)=>void,msg:string,after?:()=>void)=>{try{operate(fn,msg);setError('');after?.();}catch(e){setError(e instanceof Error?e.message:'操作失败。');}};
   const err=error&&<p role="alert" className="form-error">{error}</p>;
   if(type==='bill'||(plan&&(type==='plan-expense'||type==='plan-refund')))return <BillForm f={f} b={bill} p={plan} member={member} refund={type==='plan-refund'} onClose={close} goSettings={goSettings} save={item=>{operate(next=>plan?planPayment(next,plan.id,item):saveBill(next,item),'账单已保存',item.id+'-'+newId());if(plan)open('plan-detail',plan.id);else close();}}/>;
-  if(type==='bill-detail'&&bill)return <Drawer title="账单详情" onClose={close} footer={bill.plan?<Action onClick={()=>open('plan-detail',bill.plan)}>查看关联计划</Action>:<><Danger onClick={()=>open('delete-bill',bill.id)}>删除账单</Danger><Action onClick={()=>open('bill',bill.id)}>编辑账单</Action></>}><div className="highlight"><IconTile name={bill.type}/><div><small>{billLabels[bill.type]}</small><h3><Amount n={bill.amount}/></h3></div></div><Detail label="备注">{bill.note||'无备注'}</Detail><Detail label="交易时间">{bill.date.replace('T',' ')}</Detail><Detail label="成员">{memberName(f,bill.member)}</Detail><Detail label="分类">{categoryName(f,bill.category)}</Detail><Detail label="账户">{f.accounts.find(a=>a.id===bill.account)?.name}{bill.toAccount&&' → '+f.accounts.find(a=>a.id===bill.toAccount)?.name}</Detail><AttachmentLink item={bill.attachment}/></Drawer>;
+  if(type==='bill-detail'&&bill)return <Drawer title="账单详情" onClose={close} footer={bill.plan?<Action onClick={()=>open('plan-detail',bill.plan)}>查看关联计划</Action>:<><Danger onClick={()=>open('delete-bill',bill.id)}>删除账单</Danger><Action onClick={()=>open('bill',bill.id)}>编辑账单</Action></>}>{bill.receipt?<ReceiptDetails f={f} b={bill} actor={member} save={review=>operate(next=>{
+    next.reviews=[...(next.reviews??[]).filter(x=>x.merchant!==review.merchant||x.member!==review.member),review];
+  },'评价已保存')}/>:<><div className="highlight"><IconTile name={bill.type}/><div><small>{billLabels[bill.type]}</small><h3><Amount n={bill.amount}/></h3></div></div><Detail label="备注">{bill.note||'无备注'}</Detail><Detail label="交易时间">{bill.date.replace('T',' ')}</Detail><Detail label="成员">{memberName(f,bill.member)}</Detail><Detail label="分类">{categoryName(f,bill.category)}</Detail><Detail label="账户">{f.accounts.find(a=>a.id===bill.account)?.name}{bill.toAccount&&' → '+f.accounts.find(a=>a.id===bill.toAccount)?.name}</Detail><AttachmentLink item={bill.attachment}/></>}</Drawer>;
   if(type==='delete-bill'&&bill)return <Drawer title="删除这笔账单？" onClose={close} footer={<><button className="button outline" onClick={()=>open('bill-detail',bill.id)}>返回</button><Danger onClick={()=>run(next=>removeBill(next,bill.id),'账单已删除',close)}>确认删除</Danger></>}><Note>{bill.note||categoryName(f,bill.category)} · {money(bill.amount)}。删除后将更新本月汇总。</Note>{err}</Drawer>;
   if(isBudgetPanel(type))return <BudgetPanel f={f} m={m} type={type} id={id} close={close} onOpenBill={billId=>open('bill-detail',billId)} save={(action)=>{
     if(action.operation==='save')operate(next=>{

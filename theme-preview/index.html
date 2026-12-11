@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家有余 · 主题审批测试页</title>
+<link rel="stylesheet" href="./preview.css">
+<body>
+  <header class="topbar">
+    <div class="brand"><span data-icon="box"></span>家有余 · 模板设计器</div>
+    <span class="document-name" id="document-name">家庭采购模板</span>
+    <span class="only-test">测试页面</span>
+    <span class="topbar-spacer"></span>
+    <button type="button" id="reopen" class="button"><span data-icon="eye"></span>预览</button>
+  </header>
+  <main class="workspace">
+    <div class="workspace-rail" aria-hidden="true">
+      <span class="rail-selected"><span data-icon="text"></span>设计</span>
+      <span><span data-icon="grid"></span>模板</span>
+      <span><span data-icon="image"></span>素材</span>
+      <span><span data-icon="box"></span>设置</span>
+    </div>
+    <aside class="library" aria-label="组件库">
+      <div class="panel-tabs"><strong>组件</strong><span>图层</span></div>
+      <p class="search"><span data-icon="search"></span>组件库</p>
+      <section><h2>基础组件</h2><div class="tiles" id="basic"></div></section>
+      <section><h2>业务组件</h2><div class="tiles" id="business"></div></section>
+      <section><h2>布局容器</h2><div class="tiles" id="layouts"></div></section>
+    </aside>
+    <section class="work-area" aria-label="设计画布">
+      <div class="canvas-tools"><span><span data-icon="monitor"></span>Web</span><span>1440 × 900（16:10）</span></div>
+      <div class="board">
+        <div class="ruler"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span><span>1,000</span><span>1,200</span><span>1,440</span></div>
+        <div class="browser">
+          <div class="browser-bar"><i></i><i></i><i></i></div>
+          <div class="browser-content">
+            <h1>审批主题预览</h1>
+            <p>选择一个主题，查看页面和交互效果。</p>
+            <div class="theme-grid" id="theme-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="模板属性">
+      <div class="panel-tabs"><strong>属性</strong><span>样式</span><span>数据</span></div>
+      <section><h2>模板</h2><div id="inspector-theme" class="inspector-value"></div></section>
+      <section><h2>布局</h2><dl><div><dt>排列方向</dt><dd>纵向</dd></div><div><dt>组件间距</dt><dd>12 px</dd></div><div><dt>适配方式</dt><dd>随视口</dd></div></dl></section>
+      <section><h2>页面外观</h2><dl><div><dt>背景</dt><dd class="swatch">暖白</dd></div><div><dt>圆角</dt><dd>20 px</dd></div></dl></section>
+    </aside>
+  </main>
+  <dialog id="proposal" aria-labelledby="proposal-title">
+    <div class="dialog-inner">
+      <header class="dialog-header">
+        <span class="dialog-brand"><span data-icon="box"></span>家有余</span>
+        <h2 id="proposal-title" tabindex="-1" autofocus></h2>
+        <div class="theme-switch">
+          <span data-icon="grid"></span>
+          <select id="theme-select" aria-label="切换主题" title="切换主题"></select>
+        </div>
+        <button id="close" class="icon-button" type="button" aria-label="关闭审批预览"><span data-icon="close"></span></button>
+      </header>
+      <div class="dialog-body" tabindex="0" aria-label="提案内容" id="proposal-content"></div>
+      <footer class="dialog-footer">
+        <div class="total"><span>申请总额</span><strong id="amount"></strong></div>
+        <div class="approval-actions">
+          <button type="button" class="button secondary" data-decision="不同意">不同意</button>
+          <button type="button" class="button primary" data-decision="同意">同意</button>
+        </div>
+        <p id="decision" class="decision" role="status" hidden></p>
+      </footer>
+    </div>
+  <section id="info-editor" class="info-editor" aria-labelledby="info-editor-title" hidden>
+    <form id="info-form">
+      <header class="info-editor-header">
+        <h2 id="info-editor-title"></h2>
+        <button type="button" class="icon-button" data-cancel-info aria-label="关闭活动信息编辑"><span data-icon="close"></span></button>
+      </header>
+      <div id="info-fields" class="info-fields"></div>
+      <footer class="info-editor-actions">
+        <button type="submit" class="button primary">确认</button>
+      </footer>
+    </form>
+  </section>
+  </dialog>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>

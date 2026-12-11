@@ -1,0 +1,20 @@
+.plan-date-range { min-width: 0; display: grid; align-content: start; gap: 4px; }
+.plan-date-range>label { font-size: 13px; font-weight: 630; color: #40384d; }
+.plan-date-trigger { width: 100%; min-height: 41px; padding: 0 9px; display: flex; align-items: center; justify-content: flex-start; gap: 7px; text-align: left; border: 1px solid var(--line-strong); border-radius: 9px; background: white; }
+.plan-date-trigger svg { flex: none; color: var(--purple-dark); }
+.plan-date-trigger span { flex: 1; min-width: 0; }
+.plan-date-trigger[aria-expanded="true"] { border-color: var(--purple); box-shadow: 0 0 0 1px var(--purple); }
+.plan-date-panel { padding: 10px; background: white; border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 9px 26px #2d1a5025; color: var(--ink); }
+.plan-date-panel[data-floating="true"] { position: fixed; inset: auto; width: 304px; margin: 0; }
+.plan-date-range:has(.plan-date-panel:not([data-floating])) { grid-column: 1 / -1; }
+.plan-date-endpoints { display: flex; justify-content: space-between; gap: 6px; padding: 7px 9px; margin-bottom: 5px; border-radius: 8px; background: #f3edfb; font-size: 12px; }
+.plan-date-endpoints strong { color: var(--purple-dark); }
+.plan-day-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px 0; text-align: center; }
+.plan-weekday { display: grid; place-items: center; min-height: 24px; color: var(--muted); font-size: 12px; }
+.plan-day-grid button { min-height: 30px; border-radius: 7px; font-size: 13px; }
+.plan-day-grid button:hover { background: #f3edfb; }
+.plan-day-grid button.range-inside { background: #eae0fb; border-radius: 0; color: var(--purple-dark); }
+.plan-day-grid button.range-endpoint { background: var(--purple); color: white; }
+.plan-day-grid button[aria-current="date"]:not(.range-endpoint) { outline: 1px solid #d4c5f2; outline-offset: -2px; }
+.plan-date-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.plan-date-actions .button { min-height: 34px; padding-inline: 10px; }

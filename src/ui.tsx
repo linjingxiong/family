@@ -58,7 +58,7 @@ export function BarGraph({data,solo=false}:{data:{label:string;income:number;exp
   return <div className="bar-graph" role="img" aria-label={data.map(a=>a.label+' '+money(a.income)+(solo?'':' / '+money(a.expense??0))).join('，')}><div className="axis">{[1,2/3,1/3,0].map(i=><span key={i}>{Math.round(max*i/100).toLocaleString('zh-CN')}</span>)}</div><div className="plot"><div className="plot-grid">{[0,1,2,3].map(i=><i key={i}/>)}</div><div className="columns">{data.map((d,i)=><div className={'column '+(i===data.length-1?'latest':'')} key={d.label}><div className="column-bars"><i title={d.label+' '+money(d.income)} style={{height:Math.max(0,d.income/max)*100+'%'}}/>{!solo&&<i title={d.label+' '+money(d.expense??0)} style={{height:Math.max(0,(d.expense??0)/max)*100+'%'}}/>}</div><span>{d.label}</span></div>)}</div></div></div>;
 }
 export function Legend(){return <div className="legend"><span><i/>收入</span><span><i/>支出</span></div>;}
-export type DialogPresentation = 'approval' | 'trip-approval' | 'plan-form' | 'onboarding' | 'quick-bill' | 'budget-editor' | 'theme-review' | 'theme-travel';
+export type DialogPresentation = 'approval' | 'trip-approval' | 'plan-form' | 'onboarding' | 'quick-bill' | 'budget-editor' | 'theme-review' | 'theme-travel' | 'receipt-review';
 export const TourDialog = createContext<{kicker:string;detail:string;footer:ReactNode;exit:()=>void;intro?:boolean}|null>(null);
 export function Drawer({title,titleIcon,kicker,children,onClose,footer,presentation,detail,onCloseDetail,contentWidth}:{title:string;titleIcon?:ReactNode;kicker?:string;children:ReactNode;onClose:()=>void;footer?:ReactNode;presentation?:DialogPresentation;detail?:ReactNode;onCloseDetail?:()=>void;contentWidth?:number}){
   const tour=useContext(TourDialog);

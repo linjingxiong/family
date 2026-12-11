@@ -9,7 +9,7 @@ BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4180/"
 ARTIFACTS = Path(__file__).resolve().parents[1] / "artifacts"
 PAGES = {
     "home": "你好，Lawrence 家庭", "book": "日常账本", "budget": "月度预算",
-    "pool": "家庭预备池", "plans": "家庭计划", "approval": "家庭审批",
+    "pool": "家庭预备池", "plans": "家庭计划", "approval": "审批中心",
     "analysis": "财务分析", "settings": "家庭设置",
 }
 
@@ -33,11 +33,12 @@ def capture(browser):
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), route
             page.screenshot(path=ARTIFACTS / f"{route}-{width}.png", full_page=True, animations="disabled")
         page.goto(f"{BASE}#approval")
-        page.get_by_role("button", name="查看审批").first.click()
+        page.locator(".approval-queue .plan-row").first.click()
         modal = page.get_by_role("dialog")
         expect(modal).to_be_visible()
         expect(modal).to_have_class("drawer centered-modal approval-modal")
-        assert_centered(modal, width, height)
+        box = modal.bounding_box()
+        assert box and abs(width - box["x"] - box["width"] - 16) < 3, box
         page.screenshot(path=ARTIFACTS / f"approval-modal-{width}.png", animations="disabled")
         page.keyboard.press("Escape")
         expect(page.get_by_role("dialog")).to_have_count(0)
@@ -88,7 +89,10 @@ def run_flow(browser):
         page.get_by_label(label, exact=True).select_option(value)
 
     def detail(title):
-        page.locator(".plan-card").filter(has_text=title).get_by_role("button", name="查看").click()
+        if page.url.endswith("#approval"):
+            page.locator(".approval-queue .plan-row").filter(has_text=title).click()
+        else:
+            page.locator(".plan-card").filter(has_text=title).get_by_role("button", name="查看").click()
 
     navigate("book")
     click("快速记账")
@@ -193,7 +197,9 @@ def run_flow(browser):
     click("稍后设置")
     expect(page.get_by_role("heading", name="你好，独立测试家庭")).to_be_visible()
     page.goto(f"{BASE}#book")
-    expect(page.get_by_text("账本还是空的")).to_be_visible()
+    expect(page.get_by_text("还没有账单")).to_be_visible()
+    expect(page.locator(".receipt-intake-art")).to_have_js_property("naturalWidth",384)
+    page.screenshot(path=ARTIFACTS / "receipt-import-empty.png", animations="disabled")
     assert not errors, errors
     page.close()
 
@@ -208,7 +214,8 @@ def run_tour(browser):
         page.on("request", lambda request: api_calls.append(request.url) if "/api/" in request.url else None)
         page.goto(demo_url)
         storage_before = page.evaluate("JSON.stringify(localStorage)")
-        page.get_by_role("link", name="流程演示").click()
+        expect(page.get_by_role("link", name="流程演示")).to_have_count(0)
+        page.goto(urlunsplit(url._replace(query="workspace=tour", fragment="")))
         expected = (
             "设置你的第一个家庭", "从第一笔开始", "想先完成哪件事？",
             "把目标写成金额和日期", "确认你的家庭目标", "家庭目标已保存", "快速记账",

@@ -1,3 +1,4 @@
+import {ReceiptDetails} from './receipt-details';
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
 import {ChevronDown,LogOut,Menu,Plus,RefreshCw,UsersRound} from 'lucide-react';
 import {type Bill,type Family,type LedgerGoal,today,billLabels,memberName,categoryName,money} from './domain';
@@ -19,12 +20,12 @@ type SavedBill=Bill & {version:number};
 type Modal={kind:'new'|'detail'|'edit'|'remove';bill?:SavedBill};
 class ApiError extends Error { constructor(message:string,readonly status:number){super(message);} }
 
-async function api<T>(path:string,body?:object,account?:string):Promise<T> {
+async function api<T>(path:string,body?:object,account?:string,signal?:AbortSignal):Promise<T> {
   const headers=new Headers();
   if(account)headers.set('X-Account-Id',account);
   if(body!==undefined)headers.set('Content-Type','application/json');
   const response=await fetch(import.meta.env.BASE_URL+'api/v1/'+path,body===undefined?{cache:'no-store',headers}:{
-    method:'POST',headers,body:JSON.stringify(body)
+    method:'POST',headers,body:JSON.stringify(body),signal
   });
   const data=await response.json().catch(()=>null);
   if(!response.ok||!data)throw new ApiError(data?.error??'无法连接共享账本服务。',response.status);
@@ -297,14 +298,15 @@ export function SharedApp() {
     if(selection.current!==target)throw Error('已切换家庭，请回到原家庭查看结果。');
     serial.current++;setFamily(record);
   }
-  async function saveBill(bill:Bill){
+  async function saveBill(bill:Bill,keepImport=false){
+    if(bill.receipt&&!family?.reviews)throw Error('当前共享服务版本过旧，请使用新版家有余入账，以保留商品明细。');
     const previous=modal?.kind==='edit'?modal.bill:undefined;
     const target=id;
     const record=await action<Family>(`families/${target}/bills`,{...bill,version:previous?.version});
     if(selection.current!==target)return;
     serial.current++;setFamily(record);setModal(undefined);
     if(!previous){
-      setMonth(bill.date.slice(0,7));setHighlightBill(bill.id);setBookVersion(version=>version+1);
+      setMonth(bill.date.slice(0,7));setHighlightBill(bill.id);if(!keepImport)setBookVersion(version=>version+1);
     }
     setInfo((stage==='first-bill'||stage==='goal'?'第一笔账单已保存':'账单已保存并同步')+' · '+money(bill.amount));
   }
@@ -374,13 +376,14 @@ export function SharedApp() {
     </div>
     {error&&modal?.kind!=='remove'&&<p role="alert" className="form-error">{error}</p>}{info&&<p className="shared-status" role="status">{info}</p>}
     {currentRoute==='template-admin'?<TemplateAdmin key={actor.id} request={templateRequest} members={family?.members??[]}/>:currentRoute==='settings'?<>
-      <PageHead title="家庭管理" detail="创建家庭，或使用家人提供的一次性邀请码加入。"/>
-      {goalCard}
-      {family&&<Card className="shared-members"><CardHead title={family.name}>{role==='管理员'&&<Primary onClick={invite}>生成邀请码</Primary>}</CardHead>
+      <PageHead title="家庭设置" detail="管理成员、家庭工作区和邀请码。"/>
+      {family&&<section className="family-banner"><IconTile name="home"/><h2>{family.name}</h2></section>}
+      <div className="settings-layout">
+      {family&&<Card className="shared-members"><CardHead title="家庭成员">{role==='管理员'&&<Primary onClick={invite}>生成邀请码</Primary>}</CardHead>
         {code&&<div className="notice"><label>一次性邀请码（7 天有效）<input readOnly value={code} onFocus={e=>e.target.select()}/></label></div>}
         {family.members.map(member=><div className="detail-line" key={member.id}><span className="table-category"><Avatar member={member} size={28}/>{member.name}</span><span>{member.role}</span></div>)}
       </Card>}
-      {id?<FamilyForms onChange={afterFamily} account={actor.id}/>:<Card className="guide-resume"><IconTile name="home"/><div><strong>设置你的第一个家庭</strong><p className="muted">新建空账本，或者加入家人已经创建的账本。</p></div><Primary onClick={()=>setGuide('family')}>继续设置家庭</Primary></Card>}
+      <div className="settings-ledger">{goalCard}{id?<FamilyForms onChange={afterFamily} account={actor.id}/>:<Card className="guide-resume"><IconTile name="home"/><div><strong>设置你的第一个家庭</strong><p className="muted">新建空账本，或者加入家人已经创建的账本。</p></div><Primary onClick={()=>setGuide('family')}>继续设置家庭</Primary></Card>}</div></div>
     </>:family&&m?(currentRoute==='home'?<Overview f={family} m={m} open={open} go={go} monthControl={null} shared showDashboard extra={goalCard} newLedger={newLedger===family.id}/>:
       currentRoute==='budget'?<BudgetPage f={family} m={m} open={open} go={go} monthControl={monthControl} editable={role==='管理员'}/>:
       currentRoute==='pool'?<PoolPage f={family} m={m} open={open} go={go}/>:
@@ -392,7 +395,17 @@ export function SharedApp() {
       }}/>:currentRoute==='calendar'?<LifeCalendar key={family.id} family={family} today={family.budgetDate??today(family)} save={saveCalendar}
         onPlan={(initialDate,initialName)=>setPlanPanel({type:'plan',initialDate,initialName})} onView={planId=>open('plan-detail',planId)}/>:
       currentRoute==='plans'||currentRoute==='approval'?<Plans key={currentRoute} f={family} m={m} open={open} go={go} approval={currentRoute==='approval'} member={actor.id} shared/>:
-      <Book key={id+'-'+bookVersion} f={family} m={m} open={open} go={go} extra={goalCard} highlightBill={highlightBill} monthControl={<>{monthControl}<button className="button outline" onClick={()=>refresh()}><RefreshCw size={16}/>刷新账本</button></>}/>):<Card><Empty title="正在读取家庭账本" detail="连接恢复后会自动重试。"><button className="button outline" onClick={()=>refresh()}>立即重试</button></Empty></Card>}
+      <Book key={id+'-'+bookVersion} f={family} m={m} open={open} go={go} extra={goalCard} highlightBill={highlightBill} receiptImport={{
+        member:actor.id,shared:true,settings:()=>go('settings'),
+        recognize:(image,signal)=>api<{text:string}>(`families/${id}/receipt-recognition`,{image},actor.id,signal),
+        save:bill=>saveBill(bill,true),
+        update:async bill=>{
+          if(!family.reviews)throw Error('当前共享服务版本过旧，请使用新版家有余修改账单。');
+          const target=id;
+          const updated=await action<Family>(`families/${target}/bills`,bill);
+          if(selection.current===target){serial.current++;setFamily(updated);}
+        }
+      }} monthControl={<>{monthControl}<button className="button outline" onClick={()=>refresh()}><RefreshCw size={16}/>刷新账本</button></>}/>):<Card><Empty title="正在读取家庭账本" detail="连接恢复后会自动重试。"><button className="button outline" onClick={()=>refresh()}>立即重试</button></Empty></Card>}
     {guide==='family'&&!id&&<Drawer title="设置你的第一个家庭" presentation="onboarding" onClose={closeFamilyGuide} footer={<button className="button outline" onClick={closeFamilyGuide}>稍后设置</button>}><FamilyForms onChange={afterFamily} account={actor.id} guided/></Drawer>}
     {switching&&<AccountSwitcher session={session} close={()=>setSwitching(false)} activate={switchAccount}/>}
     {family&&guide==='goal'&&<GoalWizard existing={family.goal} today={today(family)} close={()=>setGuide(undefined)} save={saveGoal} finish={()=>setGuide(undefined)}/>}
@@ -408,8 +421,12 @@ export function SharedApp() {
     {family&&modal?.kind==='detail'&&modal.bill&&<Drawer title="账单详情" onClose={()=>setModal(undefined)} footer={modal.bill.plan?
       <button className="button primary" onClick={()=>{const plan=modal.bill?.plan;setModal(undefined);if(plan)open('plan-detail',plan);}}>查看关联计划</button>:
       modal.bill.member===actor.id&&<><button className="button danger" onClick={()=>setModal({...modal,kind:'remove'})}>删除账单</button><button className="button primary" onClick={()=>setModal({...modal,kind:'edit'})}>编辑账单</button></>}>
-      <div className="highlight"><strong>{money(modal.bill.amount)}</strong><span>{billLabels[modal.bill.type]}</span></div>
-      {[['备注',modal.bill.note||'无备注'],['日期',modal.bill.date.replace('T',' ')],['成员',memberName(family,modal.bill.member)],['分类',categoryName(family,modal.bill.category)],['账户',family.accounts.find(account=>account.id===modal.bill?.account)?.name]].map(([label,value])=><div className="detail-line" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+       {modal.bill.receipt?<ReceiptDetails shared f={family} b={modal.bill} actor={actor.id} save={async review=>{
+        const target=id;
+        const updated=await action<Family>(`families/${target}/reviews`,{...review,id:modal.bill?.id});
+        if(selection.current===target){serial.current++;setFamily(updated);}
+      }}/>:<><div className="highlight"><strong>{money(modal.bill.amount)}</strong><span>{billLabels[modal.bill.type]}</span></div>
+      {[['备注',modal.bill.note||'无备注'],['日期',modal.bill.date.replace('T',' ')],['成员',memberName(family,modal.bill.member)],['分类',categoryName(family,modal.bill.category)],['账户',family.accounts.find(account=>account.id===modal.bill?.account)?.name]].map(([label,value])=><div className="detail-line" key={label}><span>{label}</span><strong>{value}</strong></div>)}</>}
     </Drawer>}
     {modal?.kind==='remove'&&modal.bill&&<Drawer title="删除这笔账单？" onClose={()=>setModal(undefined)} footer={<><button className="button outline" onClick={()=>setModal({...modal,kind:'detail'})}>取消</button><button className="button danger" disabled={removing} onClick={removeBill}>确认删除</button></>}><p>{modal.bill.note||billLabels[modal.bill.type]} · {money(modal.bill.amount)}</p>{error&&<div className="form-error" role="alert">{error}</div>}</Drawer>}
   </main></div>;

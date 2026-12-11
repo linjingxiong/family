@@ -1,3 +1,5 @@
+import {ReceiptRow} from './receipt-details';
+import {ReceiptImport,type ReceiptImportContext} from './receipt-import';
 import {planDateLabel} from './plan-fields';
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowDownRight,ArrowRight,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,Filter,Plus,Search} from 'lucide-react';
@@ -81,21 +83,6 @@ function BudgetRingCard({f,m,rows,onClick}:{f:Family;m:string;rows:BudgetRow[];o
   const s=summation(rows);const percent=s.limit?Math.round(s.spent/s.limit*1000)/10:0;
   return <Card className="budget-ring-card"><CardHead title={'本月预算执行（'+Number(m.slice(5,7))+'月）'}>{onClick&&<button className="subtle-icon" aria-label="查看月度预算" onClick={onClick}><ChevronRight size={19}/></button>}</CardHead><div className="budget-ring-content"><Ring percent={percent}/><div className="budget-legend"><p><span><i/>已支出</span><Amount n={s.spent}/></p><p><span><i/>剩余额度</span><Amount n={s.left}/></p><p><span>月度预算</span><Amount n={s.limit}/></p>{s.over>0&&<p className="negative"><span>分类超支</span><Amount n={s.over}/></p>}</div></div></Card>;
 }
-function HomeBudgetCard({m,rows,onClick}:{m:string;rows:BudgetRow[];onClick:()=>void}){
-  const total=summation(rows);
-  const percent=total.limit?Math.round(total.spent/total.limit*1000)/10:0;
-  return <Card className="budget-ring-card home-budget-card">
-    <div className="home-budget-copy">
-      <CardHead title={<>本月剩余预算<span className="home-budget-month">（{Number(m.slice(5,7))}月）</span></>}/>
-      {rows.length?<><strong className="home-budget-amount"><Amount n={total.left}/></strong>
-        <div className="home-budget-caption"><span>已支出 <Amount n={total.spent}/></span><span>总预算 <Amount n={total.limit}/></span></div>
-        {total.over>0&&<p className="negative">分类超支 <Amount n={total.over}/></p>}</>:
-        <><strong className="home-budget-unset">尚未设置</strong><p className="home-budget-caption">设置预算后可查看还能花多少。</p></>}
-    </div>
-    {!!rows.length&&<Ring percent={percent} scale={130}/>}
-    <button className="subtle-icon home-card-link" aria-label="查看月度预算" onClick={onClick}><ChevronRight size={19}/></button>
-  </Card>;
-}
 function HomeReserveCard({f,onClick}:{f:Family;onClick:()=>void}){
   const reserve=pool(f);
   if(reserve.total!==0)return <ReserveHero f={f} onClick={onClick}/>;
@@ -117,12 +104,11 @@ export function Overview({f,m,open,go,monthControl,shared=false,extra,newLedger=
   const featured=executing?[...upcoming.slice(0,1),executing]:upcoming.slice(0,2);
   const recent=visibleBills(f).filter(b=>b.date.startsWith(m)).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);const monthTotals=totals(f,m);
   return <><PageHead title={'你好，'+f.name} detail="本月家庭财务情况一览">{monthControl}</PageHead>{first&&newLedger&&<LedgerOpening f={f} onRecord={()=>open('bill')}/>}<div className="dashboard">
-    <div className={'dash-pair dash-top'+(showDashboard?' dash-top-priority':'')}>
-      {showDashboard?<><HomeBudgetCard m={m} rows={rows} onClick={()=>go('budget')}/><HomeReserveCard f={f} onClick={()=>go('pool')}/></>:
-        <><ReserveHero f={f} onClick={()=>go('pool')}/><BudgetRingCard f={f} m={m} rows={rows} onClick={()=>go('budget')}/></>}
+    <div className="dash-pair dash-top">
+      <HomeReserveCard f={f} onClick={()=>go('pool')}/><BudgetRingCard f={f} m={m} rows={rows} onClick={()=>go('budget')}/>
     </div>
     <div className="dash-pair dash-details"><Card className="dashboard-plans"><CardHead title={<>进行中的家庭计划 <span className="count">{pending.length}</span></>}><TextButton onClick={()=>go('plans')}>查看全部</TextButton></CardHead>{pending.length?<div className="plan-list">{featured.map(p=><PlanRow key={p.id} f={f} plan={p} omitFallback onClick={()=>open('plan-detail',p.id)}/>)}</div>:<Empty title="暂无进行中的计划" detail="可以从预备池发起家庭计划。"><button className="button outline" onClick={()=>open('plan')} disabled={!f.categories.length}>发起计划</button></Empty>}</Card>
-    <Card><CardHead title="分类预算使用情况"><TextButton onClick={()=>go('budget')}>查看详情</TextButton></CardHead>{rows.length?<CategoryRows rows={rows} f={f} onClick={id=>open('budget-detail',id)}/>:<Empty title="暂无分类预算" detail="制定预算后即可追踪各分类的花费。"/>}</Card>
+    <Card className="dashboard-categories"><CardHead title="分类预算使用情况"><TextButton onClick={()=>go('budget')}>查看详情</TextButton></CardHead>{rows.length?<CategoryRows rows={rows} f={f} onClick={id=>open('budget-detail',id)}/>:<Empty title="暂无分类预算" detail="制定预算后即可追踪各分类的花费。"/>}</Card>
     <Card className="dashboard-recent"><CardHead title="最近账单"><TextButton onClick={()=>go('book')}>查看全部</TextButton></CardHead>{recent.length?<div>{recent.map(b=><BillRow key={b.id} bill={b} f={f} onClick={()=>open('bill-detail',b.id)}/>)}</div>:<Empty title="本月暂无账单" detail="可以在账本中添加收入或支出。">{!first&&<button className="button outline" onClick={()=>open('bill')}>快速记账</button>}</Empty>}</Card></div>
     <Card className="dashboard-trend"><CardHead title="家庭收支趋势"><Legend/></CardHead><BarGraph data={barsFor(f,m)}/></Card>
     <div className="month-summary"><span><ArrowDownRight size={17}/>本月收入 <Amount n={monthTotals.income}/></span><span><ArrowUpRight size={17}/>本月支出 <Amount n={monthTotals.expense}/></span><span>本月结余 <Amount n={monthTotals.balance}/></span></div>
@@ -159,18 +145,18 @@ function FinanceMetrics({income,expense,balance,monthly=false}:{income:number;ex
   </div>;
 }
 function MonthMetrics({f,m}:{f:Family;m:string}){return <FinanceMetrics {...totals(f,m)} monthly/>;}
-export function Book({f,m,open,monthControl,extra,highlightBill}:Base&{monthControl:React.ReactNode;extra?:React.ReactNode;highlightBill?:string}){
+export function Book({f,m,open,monthControl,extra,highlightBill,receiptImport}:Base&{monthControl:React.ReactNode;extra?:React.ReactNode;highlightBill?:string;receiptImport?:ReceiptImportContext}){
   const [q,setQ]=useState(''),[type,setType]=useState(''),[member,setMember]=useState(''),[category,setCategory]=useState(''),[all,setAll]=useState(false);
   const bills=visibleBills(f),first=!f.hasRecordedBill&&!f.bills.length;
   const filtered=Boolean(q.trim()||type||member||category);
   const inRange=bills.filter(b=>all||b.date.startsWith(m));
-  const shown=inRange.filter(b=>(!type||type===b.type)&&(!member||member===b.member)&&(!category||category===b.category)&&(!q||[b.note,categoryName(f,b.category),memberName(f,b.member)].some(t=>t.toLowerCase().includes(q.trim().toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
+  const shown=inRange.filter(b=>(!type||type===b.type)&&(!member||member===b.member)&&(!category||category===b.category)&&(!q||[b.note,b.receipt?.merchant??'',b.receipt?.platform??'',...(b.receipt?.items.map(i=>i.name)??[]),categoryName(f,b.category),memberName(f,b.member)].some(t=>t.toLowerCase().includes(q.trim().toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
   const groups=shown.reduce<Record<string,typeof shown>>((a,b)=>{(a[b.date.slice(0,10)]??=[]).push(b);return a;},{});
   return <><PageHead title="日常账本" detail="每笔收支，都有清楚的去向。">{!first&&<>{monthControl}<Primary onClick={()=>open('bill')}><Plus size={18}/>快速记账</Primary></>}</PageHead>
-    {!first&&<MonthMetrics f={f} m={m}/>}
-    <Card className="book-card"><CardHead title="账单记录"><span className="muted">共 {shown.length} 笔</span></CardHead>{bills.length>0&&<div className="filters"><label className="search"><Search size={17}/><input aria-label="搜索账单" placeholder="搜索备注、成员或分类" value={q} onChange={e=>setQ(e.target.value)}/></label><select aria-label="类型筛选" value={type} onChange={e=>setType(e.target.value)}><option value="">全部类型</option>{Object.entries(billLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><select aria-label="成员筛选" value={member} onChange={e=>setMember(e.target.value)}><option value="">全部成员</option>{f.members.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select><select aria-label="分类筛选" value={category} onChange={e=>setCategory(e.target.value)}><option value="">全部分类</option>{f.categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><select aria-label="时间范围" value={all?'all':'month'} onChange={e=>setAll(e.target.value==='all')}><option value="month">所选月份</option><option value="all">所有时间</option></select></div>}
-    {shown.length?Object.entries(groups).map(([day,items])=><div className="bill-group" key={day}><div className="group-date">{shortDate(day)} <span>{new Intl.DateTimeFormat('zh-CN',{weekday:'long',timeZone:'UTC'}).format(new Date(day))}</span></div>{items.map(b=><BillRow key={b.id} bill={b} f={f} showDate={false} highlight={highlightBill===b.id} onClick={()=>open('bill-detail',b.id)}/>)}</div>):
-      first?<Empty title="账本还是空的" detail="先记下手边的一笔支出或收入。"><Primary onClick={()=>open('bill')}><Plus size={18}/>记第一笔</Primary></Empty>:
+    {(!first||receiptImport)&&<MonthMetrics f={f} m={m}/>}
+    <Card className="book-card"><CardHead title="账单记录">{!first&&<span className="muted">共 {shown.length} 笔</span>}</CardHead>{receiptImport&&<ReceiptImport key={f.id+receiptImport.member} family={f} context={receiptImport} empty={first}/>}{bills.length>0&&<div className="filters"><label className="search"><Search size={17}/><input aria-label="搜索账单" placeholder="搜索商家、商品或备注" value={q} onChange={e=>setQ(e.target.value)}/></label><select aria-label="类型筛选" value={type} onChange={e=>setType(e.target.value)}><option value="">全部类型</option>{Object.entries(billLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select><select aria-label="成员筛选" value={member} onChange={e=>setMember(e.target.value)}><option value="">全部成员</option>{f.members.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select><select aria-label="分类筛选" value={category} onChange={e=>setCategory(e.target.value)}><option value="">全部分类</option>{f.categories.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><select aria-label="时间范围" value={all?'all':'month'} onChange={e=>setAll(e.target.value==='all')}><option value="month">所选月份</option><option value="all">所有时间</option></select></div>}
+    {shown.length?Object.entries(groups).map(([day,items])=><div className="bill-group" key={day}><div className="group-date">{shortDate(day)} <span>{new Intl.DateTimeFormat('zh-CN',{weekday:'long',timeZone:'UTC'}).format(new Date(day))}</span></div>{items.map(b=>b.receipt?<ReceiptRow context={receiptImport} key={b.id} f={f} b={b} highlight={highlightBill===b.id} onClick={()=>open('bill-detail',b.id)}/>:<BillRow key={b.id} bill={b} f={f} showDate={false} highlight={highlightBill===b.id} onClick={()=>open('bill-detail',b.id)}/>)}</div>):
+      first&&receiptImport?<div className="receipt-manual"><button className="button outline" onClick={()=>open('bill')}>手动记一笔</button></div>:first?<Empty title="账本还是空的" detail="先记下手边的一笔支出或收入。"><Primary onClick={()=>open('bill')}><Plus size={18}/>记第一笔</Primary></Empty>:
       filtered?<Empty title="未找到符合条件的账单" detail="试试清除筛选，或切换查看月份。"><button className="button outline" onClick={()=>{setQ('');setType('');setCategory('');setMember('');}}>清除筛选</button></Empty>:
       <Empty title={bills.length?'所选月份暂无账单':'暂无账单'} detail={bills.length?'可以查看其他月份的账单。':'新记一笔后会显示在这里。'}>{bills.length>0&&<button className="button outline" onClick={()=>setAll(true)}>查看所有时间</button>}</Empty>}</Card>
     {extra}</>;
@@ -186,7 +172,9 @@ export function PoolPage({f,open,go,readOnly=false}:Base&{readOnly?:boolean}){
   const entries=f.ledger.filter(x=>!filter||x.kind===filter).slice().reverse();
   const inbound=f.ledger.filter(x=>x.kind==='MONTHLY_SURPLUS');const expense=-f.ledger.filter(x=>x.kind==='PLAN_EXPENSE'||x.kind==='PLAN_REFUND').reduce((s,x)=>s+x.total,0);
   const pending=f.plans.filter(p=>p.status==='voting');
-  return <><PageHead title="家庭预备池" detail="把每月节省的一点，留给全家想做的事。">{!readOnly&&<Primary onClick={()=>open('plan')}><Plus size={18}/>发起计划</Primary>}</PageHead><div className="pool-balance"><ReserveHero f={f}/></div><div className="pool-grid pool-details"><Card><CardHead title="月度结余来源"/><div className="paired"><Meta label="累计月度转入" value={<Amount n={inbound.reduce((s,x)=>s+x.total,0)}/>}/><Meta label="累计计划净支出" value={<Amount n={expense}/>}/></div>{inbound.length?<div className="source-list">{inbound.slice(-3).reverse().map(e=><div className="detail-line" key={e.id}><span>{e.note}</span><Amount n={e.total}/></div>)}</div>:<p className="muted">预算结算后，分类正结余会显示在这里。</p>}</Card>
+  const monthlyInflow=inbound.reduce((sum,entry)=>sum+entry.total,0);
+  const inflow=f.ledger.reduce((sum,entry)=>sum+Math.max(0,entry.total),0);
+  return <><PageHead title="家庭预备池" detail="把每月节省的一点，留给全家想做的事。">{!readOnly&&<Primary onClick={()=>open('plan')}><Plus size={18}/>发起计划</Primary>}</PageHead><div className="pool-balance"><ReserveHero f={f}/></div><div className="pool-grid pool-details"><Card><CardHead title="月度结余来源"/><div className="budget-ring-content"><Ring scale={116} label="月结转入占比" percent={inflow?Math.round(monthlyInflow/inflow*100):0}/><div className="budget-legend"><p><span>累计月度转入</span><Amount n={monthlyInflow}/></p><p><span>累计计划净支出</span><Amount n={expense}/></p></div></div>{inbound.length?<div className="source-list">{inbound.slice(-3).reverse().map(e=><div className="detail-line" key={e.id}><span>{e.note}</span><Amount n={e.total}/></div>)}</div>:<p className="muted">预算结算后，分类正结余会显示在这里。</p>}</Card>
     <Card><CardHead title="资金流水"><label className="compact-filter"><Filter size={15}/><select aria-label="流水类型" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">全部流水</option>{Object.entries(entryLabels).map(([id,name])=><option value={id} key={id}>{name}</option>)}</select></label></CardHead>{entries.length?<div className="scroll-table"><table><thead><tr><th>流水</th><th>总额变动</th><th>锁定变动</th><th>变动后总额</th></tr></thead><tbody>{entries.map(e=><tr key={e.id}><td><strong>{entryLabels[e.kind]}</strong><small>{e.note} · {shortDate(e.date)}</small></td><td className={e.total>0?'positive':''}>{e.total===0?'—':(e.total>0?'+ ':'− ')+money(Math.abs(e.total))}</td><td>{e.locked===0?'—':(e.locked>0?'+ ':'− ')+money(Math.abs(e.locked))}</td><td><Amount n={e.beforeT+e.total}/></td></tr>)}</tbody></table></div>:<Empty title="暂无此类流水" detail="锁定、释放和实际消费会分别显示。"/>}</Card>
     </div>{!readOnly&&<Card><CardHead title="待审批计划"><TextButton onClick={()=>go('approval')}>前往审批</TextButton></CardHead>{pending.length?pending.map(x=><PlanRow plan={x} f={f} key={x.id} onClick={()=>open('plan-detail',x.id)}/>):<Empty title="暂无待审批" detail={'当前可申请 '+money(p.available)}/>}</Card>}</>;
 }
@@ -195,11 +183,30 @@ export function Plans({f,open,go,approval,member,shared=false}:Base&{approval:bo
   const [tab,setTab]=useState('all');
   const priority=(p:Plan)=>p.status==='voting'||p.supplements.some(s=>s.status==='voting')?0:['executing','approved'].includes(p.status)?1:p.status==='draft'?2:3;
   const plans=f.plans.filter(p=>grouped(p,approval?'approval':tab)).sort((a,b)=>priority(a)-priority(b)||b.date.localeCompare(a.date));
-  return <><PageHead title={approval?'家庭审批':'家庭计划'} detail={approval?'其他家庭成员严格多数同意后，才锁定申请额度。':shared?'发起计划、查看投票结果和锁定额度。':'从共同想做的事，到一起完成的计划。'}>{!approval&&<button className="button outline" onClick={()=>go('approval')}>审批中心</button>}<Primary onClick={()=>open('plan')}><Plus size={18}/>发起计划</Primary></PageHead>
-    <div className="segments">{(approval?['approval']:['all','approval','active','draft','done']).map((item)=><button className={(approval||item===tab)?'selected':''} onClick={()=>setTab(item)} key={item}>{({all:'全部计划',approval:'待审批',active:shared?'已通过':'执行与待启动',draft:'草稿',done:'已归档'})[item]} <span>{f.plans.filter(p=>grouped(p,item)).length}</span></button>)}</div>
+  if(approval){
+    const ballots=plans.flatMap(plan=>[plan,...plan.supplements].filter(item=>item.status==='voting').map(item=>item.ballot));
+    const waiting=ballots.filter(ballot=>ballot.members.includes(member)&&!Object.hasOwn(ballot.votes,member)).length;
+    const eligible=ballots.reduce((count,ballot)=>count+ballot.members.length,0);
+    const responded=ballots.reduce((count,ballot)=>count+ballot.members.filter(id=>Object.hasOwn(ballot.votes,id)).length,0);
+    const participation=eligible?Math.round(responded/eligible*100):0;
+    return <>
+      <PageHead title="审批中心" detail="查看家庭计划申请及成员投票。"><Primary onClick={()=>open('plan')}><Plus size={18}/>发起计划</Primary></PageHead>
+      <div className="two-cards approval-overview">
+        <section className="reserve-hero"><div className="hero-art" aria-hidden="true"><i/><i/><i/></div><div className="reserve-head"><h2>待审批申请</h2></div><div className="hero-money">{ballots.length}<small> 项</small></div><p>其中 {waiting} 项等待你投票</p></section>
+        <Card className="approval-participation"><CardHead title="成员投票进度"/><div className="budget-ring-content"><Ring percent={participation} label="已投票" scale={116}/><div className="budget-legend"><p><span>已投票</span><strong>{responded}</strong></p><p><span>待投票</span><strong>{eligible-responded}</strong></p></div></div></Card>
+      </div>
+      <Card className="approval-queue"><CardHead title="待审批计划"><span className="count">{plans.length}</span></CardHead>{plans.length?plans.map(plan=>{
+        const vote=plan.status==='voting'?plan:plan.supplements.find(item=>item.status==='voting');
+        return <div className="approval-queue-row" key={plan.id}><PlanRow plan={plan} f={f} onClick={()=>open('plan-detail',plan.id)}/>{vote&&<span className="approval-queue-votes">{Object.values(vote.ballot.votes).filter(Boolean).length} / {threshold(vote.ballot.members.length)} 票同意</span>}</div>;
+      }):<Empty title="暂无待审批申请" detail="发起计划后，可在这里查看进度与结果。"/>}</Card>
+    </>;
+  }
+  return <><PageHead title="家庭计划" detail={shared?'发起计划、查看投票结果和锁定额度。':'从共同想做的事，到一起完成的计划。'}><button className="button outline" onClick={()=>go('approval')}>审批中心</button><Primary onClick={()=>open('plan')}><Plus size={18}/>发起计划</Primary></PageHead>
+    <div className="two-cards plan-overview"><ReserveHero f={f} onClick={()=>go('pool')}/><Card><CardHead title="计划执行进度"/><div className="budget-ring-content"><Ring label="已完成" scale={116} percent={f.plans.length?Math.round(f.plans.filter(plan=>plan.status==='completed').length/f.plans.length*100):0}/><div className="budget-legend"><p><span>全部计划</span><strong>{f.plans.length}</strong></p><p><span>待审批</span><strong>{f.plans.filter(plan=>grouped(plan,'approval')).length}</strong></p><p><span>执行与待启动</span><strong>{f.plans.filter(plan=>grouped(plan,'active')).length}</strong></p></div></div></Card></div>
+    <div className="segments">{['all','approval','active','draft','done'].map((item)=><button className={(item===tab)?'selected':''} onClick={()=>setTab(item)} key={item}>{({all:'全部计划',approval:'待审批',active:shared?'已通过':'执行与待启动',draft:'草稿',done:'已归档'})[item]} <span>{f.plans.filter(p=>grouped(p,item)).length}</span></button>)}</div>
     {plans.length?<div className="plan-grid plan-grid-list">{plans.map(p=>{const vote=p.status==='voting'?p:p.supplements.find(s=>s.status==='voting');const approvals=vote?Object.values(vote.ballot.votes).filter(Boolean).length:0;
       return <Card key={p.id} className="plan-card"><div className="plan-card-top"><PlanPhoto plan={p}/><div><span className="muted">{categoryName(f,p.category)}</span><h2>{p.name}</h2></div><Badge status={p.status}/></div><p>{p.reason}</p><div className="plan-card-values"><Meta label="申请金额" value={<Amount n={p.amount}/>}/><Meta label="申请人" value={memberName(f,p.author)}/><Meta label="计划日期" value={planDateLabel(p)}/></div>{vote?<div className="approval-meter"><div className="detail-line"><span>{vote.ballot.members.includes(member)&&!Object.hasOwn(vote.ballot.votes,member)?'等待你投票':'审批进度'}</span><strong>{approvals} / {threshold(vote.ballot.members.length)} 票同意</strong></div><div className="progress"><i style={{width:Math.min(100,approvals/threshold(vote.ballot.members.length)*100)+'%'}}/></div></div>:approvedAmount(f,p.id)>0?<div className="detail-line"><span>实际净支出 / 剩余锁定</span><strong>{money(actual(f,p.id))} / {money(planHeld(f,p.id))}</strong></div>:null}<div className="plan-card-end"><TextButton onClick={()=>open('plan-detail',p.id)}>{vote?'查看审批':'查看详情'}</TextButton></div></Card>;
-    })}</div>:<Card><Empty title={approval?'暂无待审批申请':'当前分类下暂无计划'} detail="发起计划后，可在这里查看进度与结果。"/></Card>}</>;
+    })}</div>:<Card><Empty title="当前分类下暂无计划" detail="发起计划后，可在这里查看进度与结果。"/></Card>}</>;
 }
 const categoryColors=['#7135ed','#9060f2','#aa88f4','#c3acf7','#d8c9fa','#e6dcfc'];
 
@@ -226,18 +233,20 @@ export function Analysis({f,m,monthControl}:Base&{monthControl:React.ReactNode})
   const sum=(selector:(x:(typeof spend)[number])=>boolean)=>spend.filter(selector).reduce((s,x)=>s+(x.type==='refund'?-x.amount:x.amount),0);
   const rows=(year?f.budgets.filter(b=>b.month.startsWith(prefix)):f.budgets.filter(b=>b.month===m)).flatMap(b=>budgetRows(f,b));
   const s=summation(rows);
+  const memberSpend=f.members.map(member=>({member,amount:sum(bill=>bill.member===member.id)}));
+  const highestSpend=Math.max(0,...memberSpend.map(row=>row.amount));
   const trend=barsFor(f,year?prefix+'-12':m,year?12:6);
   const from=new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5,7))-(year?Number(m.slice(5,7)):6),1));
   const reserve=trend.map((b,i)=>{const dt=new Date(from);dt.setUTCMonth(from.getUTCMonth()+i);const key=dt.toISOString().slice(0,7);return {label:b.label,income:f.ledger.filter(e=>e.date.slice(0,7)<=key).reduce((sum,e)=>sum+e.total,0)};});
   return <><PageHead title="财务分析" detail="看见每月变化，也看见全家一起攒下的余量。">{monthControl}<div className="segments compact"><button className={!year?'selected':''} onClick={()=>setYear(false)}>按月</button><button className={year?'selected':''} onClick={()=>setYear(true)}>按年</button></div></PageHead>
     <FinanceMetrics {...total}/>
     <Card className="analysis-trend"><CardHead title="收支趋势"><Legend/></CardHead><BarGraph data={trend}/></Card>
-    <div className="two-cards"><Card><CardHead title="分类支出占比"/>{spend.length?<SpendingBreakdown total={total.expense} rows={f.categories.map(c=>({id:c.id,name:c.name,amount:sum(b=>b.category===c.id)}))}/>:<Empty title="暂无支出" detail="添加支出或切换统计期间。"/>}</Card><Card><CardHead title="成员净支出"/>{f.members.map(c=><div className="detail-line" key={c.id}><span className="table-category"><Avatar member={c} size={28}/>{c.name}</span><strong><Amount n={sum(b=>b.member===c.id)}/></strong></div>)}<div className="detail-line"><span>预算使用率</span><strong>{s.limit?Math.round(s.spent/s.limit*100):0}%</strong></div></Card></div><Card><CardHead title="预备池积累趋势"/><BarGraph data={reserve} solo/></Card></>;
+    <div className="two-cards"><Card><CardHead title="分类支出占比"/>{spend.length?<SpendingBreakdown total={total.expense} rows={f.categories.map(c=>({id:c.id,name:c.name,amount:sum(b=>b.category===c.id)}))}/>:<Empty title="暂无支出" detail="添加支出或切换统计期间。"/>}</Card><Card><CardHead title="成员净支出"/>{memberSpend.map(({member,amount})=><div className="detail-line member-spend-row" key={member.id}><span className="table-category"><Avatar member={member} size={28}/>{member.name}</span>{highestSpend>0&&<div className="progress" aria-hidden="true"><i style={{width:Math.max(0,amount)/highestSpend*100+'%'}}/></div>}<strong><Amount n={amount}/></strong></div>)}<div className="detail-line"><span>预算使用率</span><strong>{s.limit?Math.round(s.spent/s.limit*100):0}%</strong></div></Card></div><Card><CardHead title="预备池积累趋势"/><BarGraph data={reserve} solo/></Card></>;
 }
 export function SettingsPage({f,member,open,switchMember,change,workspaces,switchFamily,accept}:{f:Family;member:string;open:Open;switchMember:(id:string)=>void;change:(id:string,role:'管理员'|'成员')=>void;workspaces:Workspace[];switchFamily:(id:string)=>void;accept:(id:string)=>void}){
   const admin=f.members.find(m=>m.id===member)?.role==='管理员';
   return <><PageHead title="家庭设置" detail="管理家庭工作区、成员、分类与账户。"><Primary onClick={()=>open('family')}><Plus size={18}/>创建家庭</Primary></PageHead>
-    <section className="family-banner"><IconTile name="home"/><h2>{f.name}</h2></section><Card><CardHead title="家庭工作区"/><div className="settings-families">{workspaces.map(({family})=><button key={family.id} onClick={()=>switchFamily(family.id)} className={'family-option '+(family.id===f.id?'selected':'')}><IconTile name="home"/><span><strong>{family.name}</strong><small>{family.demo?'独立演示空间':family.members.filter(m=>m.active).length+' 位有效成员'}</small></span>{family.id===f.id&&<Icon name="check"/>}</button>)}</div></Card>
+    <section className="family-banner"><IconTile name="home"/><h2>{f.name}</h2></section>
     <div className="settings-layout"><Card><CardHead title="家庭成员"><button className="button primary" onClick={()=>open('invite')} disabled={!admin} title={!admin?'当前原型仅允许管理员邀请':''}><Plus size={16}/>邀请成员</button></CardHead><p className="muted settings-note">原型可切换当前操作成员，以验证不同角色的账单与审批。</p>{f.members.map(m=><div className="settings-member" key={m.id}><Avatar member={m}/><div className="row-main"><strong>{m.name}</strong><small>{m.active?m.role:'邀请待接受'}</small></div>{m.active?<>{admin&&m.id!==member&&<select aria-label={m.name+'角色'} value={m.role} onChange={e=>change(m.id,e.target.value as '管理员'|'成员')}><option>成员</option><option>管理员</option></select>}<button className="button outline" disabled={m.id===member} onClick={()=>switchMember(m.id)}>{m.id===member?'当前成员':'切换'}</button></>:<button className="button outline" onClick={()=>accept(m.id)}>模拟接受邀请</button>}</div>)}</Card>
-    <div className="settings-ledger"><Card><CardHead title="账单分类"><TextButton onClick={()=>open('category')}>新增分类</TextButton></CardHead>{f.categories.map(c=><button className="detail-line clickable" key={c.id} onClick={()=>open('category',c.id)}><span className="table-category"><CategoryArtwork name={c.icon}/>{c.name}</span><ChevronRight size={17}/></button>)}</Card><Card><CardHead title="支付账户"><TextButton onClick={()=>open('account')}>新增账户</TextButton></CardHead>{f.accounts.length?f.accounts.map(c=><button className="detail-line clickable" key={c.id} onClick={()=>open('account',c.id)}><span className="table-category"><Icon name="wallet" size={18}/>{c.name}</span><ChevronRight size={17}/></button>):<Empty title="暂无支付账户" detail="添加账户后即可记录账单。"/>}</Card></div></div></>;
+    <div className="settings-ledger"><Card><CardHead title="账单分类"><TextButton onClick={()=>open('category')}>新增分类</TextButton></CardHead>{f.categories.map(c=><button className="detail-line clickable" key={c.id} onClick={()=>open('category',c.id)}><span className="table-category"><CategoryArtwork name={c.icon}/>{c.name}</span><ChevronRight size={17}/></button>)}</Card><Card><CardHead title="支付账户"><TextButton onClick={()=>open('account')}>新增账户</TextButton></CardHead>{f.accounts.length?f.accounts.map(c=><button className="detail-line clickable" key={c.id} onClick={()=>open('account',c.id)}><span className="table-category"><Icon name="wallet" size={18}/>{c.name}</span><ChevronRight size={17}/></button>):<Empty title="暂无支付账户" detail="添加账户后即可记录账单。"/>}</Card><Card><CardHead title="家庭工作区"/><div className="settings-families">{workspaces.map(({family})=><button key={family.id} onClick={()=>switchFamily(family.id)} className={'family-option '+(family.id===f.id?'selected':'')}><IconTile name="home"/><span><strong>{family.name}</strong><small>{family.demo?'独立演示空间':family.members.filter(m=>m.active).length+' 位有效成员'}</small></span>{family.id===f.id&&<Icon name="check"/>}</button>)}</div></Card></div></div></>;
 }
